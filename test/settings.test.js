@@ -4,6 +4,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { createApp } from '../src/app.js';
+import { testConfig, fakeOidc, oidcLogin } from './helpers.js';
 import { normalizeAddress } from '../src/integrations.js';
 
 const H = { 'Content-Type': 'application/json', 'X-Requested-With': 'wdrazacz' };
@@ -30,15 +31,11 @@ const fakeFetch = async (url, opts = {}) => {
 
 before(async () => {
   dir = fs.mkdtempSync(path.join(os.tmpdir(), 'wdr-'));
-  const created = createApp({
-    port: 0, dataDir: dir, appSecret: 'test-secret-1234567890',
-    adminPassword: 'haslo-testowe-123', sessionMinutes: 5, secureCookie: false,
-  }, quiet, { fetchFn: fakeFetch });
+  const created = createApp(testConfig(dir), quiet, { oidc: fakeOidc(), fetchFn: fakeFetch });
   db = created.db;
   await new Promise((r) => { server = created.app.listen(0, r); });
   base = `http://127.0.0.1:${server.address().port}`;
-  const res = await fetch(`${base}/api/login`, { method: 'POST', headers: H, body: JSON.stringify({ username: 'admin', password: 'haslo-testowe-123' }) });
-  cookie = res.headers.get('set-cookie').split(';')[0];
+  ({ cookie } = await oidcLogin(base));
 });
 after(() => { server.close(); fs.rmSync(dir, { recursive: true, force: true }); });
 
@@ -119,17 +116,6 @@ test('usunięcie serwera usuwa zapamiętane dla niego domeny', async () => {
   const r = await call('DELETE', `/api/servers/${id}`);
   assert.equal(r.status, 200);
   assert.equal(db.prepare('SELECT COUNT(*) AS n FROM server_targets').get().n, 0);
-});
-
-test('zmiana hasła: za krótkie i błędne obecne hasło odrzucone, poprawna działa', async () => {
-  let r = await call('POST', '/api/password', { current: 'haslo-testowe-123', next: 'krotkie' });
-  assert.equal(r.status, 400);
-  r = await call('POST', '/api/password', { current: 'zle-haslo', next: 'nowe-haslo-12345' });
-  assert.equal(r.status, 401);
-  r = await call('POST', '/api/password', { current: 'haslo-testowe-123', next: 'nowe-haslo-12345' });
-  assert.equal(r.status, 200);
-  const login = await fetch(`${base}/api/login`, { method: 'POST', headers: H, body: JSON.stringify({ username: 'admin', password: 'nowe-haslo-12345' }) });
-  assert.equal(login.status, 200);
 });
 
 test('endpointy ustawień bez sesji zwracają 401', async () => {

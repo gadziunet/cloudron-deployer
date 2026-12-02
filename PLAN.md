@@ -28,7 +28,7 @@ Po wydaniu: powiadomienia Pushover, powrót do poprzedniego tagu.
 
 ## Stan
 
-- [ ] Etap 1
+- [x] Etap 1
 - [ ] Etap 2
 - [ ] Etap 3
 - [ ] Etap 4

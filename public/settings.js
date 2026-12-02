@@ -152,15 +152,5 @@ $('sync-registry').addEventListener('click', async () => {
   } catch (err) { $('sync-msg').textContent = err.message; }
 });
 
-// --- Hasło
-$('password-form').addEventListener('submit', async (e) => {
-  e.preventDefault();
-  try {
-    await api('/api/password', { method: 'POST', body: JSON.stringify({ current: $('pw-current').value, next: $('pw-new').value }) });
-    e.target.reset();
-    say($('pw-msg'), 'Hasło zmienione.', true);
-  } catch (err) { say($('pw-msg'), err.message); }
-});
-
 loadGithub();
 loadAll();

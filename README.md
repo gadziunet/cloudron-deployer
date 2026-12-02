@@ -1,38 +1,55 @@
 # cloudron-deployer
 
-Lokalna aplikacja (tylko LAN) do wdrażania obrazów z ghcr.io na serwery Cloudron.
-Stan: etap 4 (logowanie, ustawienia, repozytoria i tagi, wdrożenie przez Cloudron CLI z logiem na żywo, historia).
+Aplikacja do wdrazania obrazow Docker na serwery Cloudron. Logowanie przez OIDC.
+Stan: wersja 2.0 w budowie (gałąź `v2`), plan w [PLAN.md](PLAN.md).
 
-## Uruchomienie lokalnie
+## Logowanie (OIDC)
 
-    APP_SECRET=zmien-mnie-na-dlugi-losowy-tekst ADMIN_PASSWORD=zmien-mnie npm start
+Aplikacja nie ma wlasnych hasel. Logujesz sie u dostawcy OIDC (Authentik, Pocket ID, Keycloak,
+Authelia, Cloudron itp.). Kazdy zalogowany uzytkownik ma pelny dostep.
 
-Adres: http://localhost:3000, login `admin`.
+U dostawcy utworz klienta (aplikacje) typu "confidential" z adresem powrotu:
+
+    https://deployer.example.com/auth/callback
+
+czyli `APP_URL` + `/auth/callback`. Wymagane zakresy: `openid profile email`.
+
+Ograniczenie dostepu (opcjonalnie, po przecinku):
+
+- `OIDC_ALLOWED_EMAILS` - tylko te adresy e-mail,
+- `OIDC_ALLOWED_GROUPS` - tylko czlonkowie tych grup (aplikacja prosi wtedy tez o zakres `groups`).
+
+Puste oba = wchodzi kazdy, kto zaloguje sie u dostawcy. Przy publicznym dostawcy ustaw ograniczenie.
 
 ## Docker Compose (zalecane)
 
-    cp .env.example .env      # uzupelnij APP_SECRET i ADMIN_PASSWORD
+    cp .env.example .env      # uzupelnij APP_SECRET, APP_URL i dane OIDC
     docker compose up -d
 
 Obraz (`ghcr.io/gadziunet/cloudron-deployer`) buduje GitHub Actions: tag `edge` to ostatni commit z `main`,
-tagi `vX.Y.Z` daja wersje `X.Y.Z`, `X.Y` i `latest`. Jesli pobieranie obrazu zwroci "denied", ustaw pakiet
-jako publiczny (GitHub: Packages -> cloudron-deployer -> Package settings) albo zaloguj sie `docker login ghcr.io`.
+tagi `vX.Y.Z` daja wersje `X.Y.Z`, `X.Y` i `latest`.
 
-Adres: http://adres-maszyny:3000. Dane (baza) sa w wolumenie `cloudron-deployer-data`.
+Aplikacja powinna stac za reverse proxy z HTTPS pod adresem `APP_URL`.
+Dane (baza) sa w wolumenie `cloudron-deployer-data`.
 Kontener dziala jako uzytkownik `node` (uid 1000), wiec katalog z danymi musi nalezec do uid 1000.
 
 Budowanie lokalnie zamiast pobierania: `docker build -t cloudron-deployer .` i w compose zamien `image:` na `cloudron-deployer`.
 
-## Docker (bez Compose)
+## Zmienne srodowiskowe
 
-    docker build -t cloudron-deployer .
-    docker run -d --restart unless-stopped -p 3000:3000 \
-      -e APP_SECRET=zmien-mnie-na-dlugi-losowy-tekst \
-      -e ADMIN_PASSWORD=zmien-mnie \
-      -v cloudron-deployer-data:/data cloudron-deployer
+| Zmienna | Opis |
+|---|---|
+| `APP_SECRET` | klucz do szyfrowania tokenow w bazie (min. 16 znakow); zmiana uniewaznia zapisane tokeny |
+| `APP_URL` | publiczny adres aplikacji, np. `https://deployer.example.com` |
+| `OIDC_ISSUER`, `OIDC_CLIENT_ID`, `OIDC_CLIENT_SECRET` | dane klienta OIDC |
+| `OIDC_PROVIDER_NAME` | nazwa na przycisku logowania (domyslnie `OIDC`) |
+| `OIDC_ALLOWED_EMAILS`, `OIDC_ALLOWED_GROUPS` | ograniczenie dostepu (opcjonalnie) |
+| `OIDC_SCOPES` | zakresy (domyslnie `openid profile email`) |
+| `SECURE_COOKIE` | domyslnie `true`, gdy `APP_URL` to https:// |
+| `SESSION_MINUTES` | wygasanie sesji po bezczynnosci (domyslnie 120) |
 
-`APP_SECRET` szyfruje tokeny w bazie. Jego zmiana unieważnia zapisane tokeny.
-`ADMIN_PASSWORD` działa tylko przy pierwszym starcie; potem hasło zmienia się w aplikacji.
+Przejscie z wersji 1.x: przy pierwszym starcie stare konto `admin` i sesje sa usuwane,
+ustawienia, serwery i historia zostaja. `ADMIN_PASSWORD` nie jest juz uzywane.
 
 ## Aktualizacja i instalacja
 

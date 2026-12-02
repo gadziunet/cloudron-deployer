@@ -6,16 +6,27 @@ export function openDb(dataDir) {
   fs.mkdirSync(dataDir, { recursive: true });
   const db = new DatabaseSync(path.join(dataDir, 'wdrazacz.db'));
   db.exec('PRAGMA journal_mode = WAL; PRAGMA foreign_keys = ON;');
+  // migracja 2.0: logowanie hasłem zastąpione przez OIDC - stare konta i sesje znikają
+  const oldUsers = db.prepare('PRAGMA table_info(users)').all().map((c) => c.name);
+  if (oldUsers.includes('password_hash')) db.exec('DROP TABLE IF EXISTS sessions; DROP TABLE users;');
   db.exec(`
     CREATE TABLE IF NOT EXISTS users (
       id INTEGER PRIMARY KEY,
-      username TEXT NOT NULL UNIQUE,
-      password_hash TEXT NOT NULL,
-      created_at TEXT NOT NULL DEFAULT (datetime('now'))
+      sub TEXT NOT NULL UNIQUE,
+      name TEXT NOT NULL,
+      email TEXT,
+      created_at TEXT NOT NULL DEFAULT (datetime('now')),
+      last_login_at TEXT
     );
     CREATE TABLE IF NOT EXISTS sessions (
       token_hash TEXT PRIMARY KEY,
       user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+      expires_at INTEGER NOT NULL
+    );
+    CREATE TABLE IF NOT EXISTS oidc_logins (
+      state_hash TEXT PRIMARY KEY,
+      nonce TEXT NOT NULL,
+      verifier TEXT NOT NULL,
       expires_at INTEGER NOT NULL
     );
     CREATE TABLE IF NOT EXISTS settings (

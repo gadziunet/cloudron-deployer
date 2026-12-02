@@ -1,21 +1,14 @@
-const form = document.getElementById('form');
-const errorBox = document.getElementById('error');
+const ERRORS = {
+  denied: 'Logowanie zostalo anulowane.',
+  forbidden: 'To konto nie ma dostepu do aplikacji.',
+  provider: 'Nie udalo sie polaczyc z dostawca logowania. Sprobuj ponownie.',
+  state: 'Logowanie wygaslo albo zostalo przerwane. Sprobuj ponownie.',
+};
 
-form.addEventListener('submit', async (e) => {
-  e.preventDefault();
-  errorBox.textContent = '';
-  const res = await fetch('/api/login', {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json', 'X-Requested-With': 'wdrazacz' },
-    body: JSON.stringify({
-      username: form.username.value,
-      password: form.password.value,
-    }),
-  });
-  if (res.ok) {
-    location.href = '/';
-  } else {
-    const data = await res.json().catch(() => ({}));
-    errorBox.textContent = data.error || 'Nie udalo sie zalogowac';
-  }
-});
+const code = new URLSearchParams(location.search).get('error');
+if (code) document.getElementById('error').textContent = ERRORS[code] || ERRORS.provider;
+
+fetch('/auth/provider')
+  .then((r) => r.json())
+  .then(({ name }) => { document.getElementById('login').textContent = `Zaloguj przez ${name}`; })
+  .catch(() => {});

@@ -3,7 +3,8 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { openDb } from './db.js';
 import { makeVault } from './crypto.js';
-import { ensureAdmin, makeAuth } from './auth.js';
+import { makeAuth } from './auth.js';
+import { makeOidc } from './oidc.js';
 import { settingsRouter } from './settings.js';
 import { makeGithub } from './github.js';
 import { reposRouter } from './repos.js';
@@ -13,11 +14,11 @@ import { makeRegistrySync } from './registry.js';
 
 const publicDir = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'public');
 
-export function createApp(config, log = console, { fetchFn = fetch, runCli = defaultRunCli } = {}) {
+export function createApp(config, log = console, { fetchFn = fetch, runCli = defaultRunCli, oidc = null } = {}) {
   const db = openDb(config.dataDir);
   const vault = makeVault(config.appSecret);
-  ensureAdmin(db, config.adminPassword, log);
-  const auth = makeAuth(db, config);
+  const provider = oidc || makeOidc(config.oidc, log);
+  const auth = makeAuth(db, config, provider, log);
 
   const app = express();
   app.disable('x-powered-by');
@@ -30,15 +31,16 @@ export function createApp(config, log = console, { fetchFn = fetch, runCli = def
     next();
   });
 
-  // --- API publiczne (tylko logowanie)
+  // --- Publiczne: zdrowie i logowanie OIDC
   app.get('/healthz', (req, res) => res.json({ ok: true }));
-  app.post('/api/login', auth.requireCsrfHeader, auth.login);
+  app.get('/auth/login', auth.loginStart);
+  app.get('/auth/callback', auth.loginCallback);
+  app.get('/auth/provider', (req, res) => res.json({ name: provider.providerName || 'OIDC' }));
 
   // --- Od tego miejsca wszystko pod /api wymaga sesji
   app.use('/api', auth.requireSession, auth.requireCsrfHeader);
-  app.get('/api/me', (req, res) => res.json({ username: req.user.username }));
+  app.get('/api/me', (req, res) => res.json({ name: req.user.name, email: req.user.email }));
   app.post('/api/logout', auth.logout);
-  app.post('/api/password', auth.changePassword);
   const readSecret = (key) => {
     const row = db.prepare('SELECT value_enc FROM settings WHERE key = ?').get(key);
     return row ? vault.decrypt(row.value_enc) : null;

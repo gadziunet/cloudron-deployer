@@ -4,6 +4,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { createApp } from '../src/app.js';
+import { testConfig, fakeOidc, oidcLogin } from './helpers.js';
 import { parseGithubUsername } from '../src/registry.js';
 
 const H = { 'Content-Type': 'application/json', 'X-Requested-With': 'wdrazacz' };
@@ -37,14 +38,10 @@ const fakeFetch = async (url, opts = {}) => {
 
 before(async () => {
   dir = fs.mkdtempSync(path.join(os.tmpdir(), 'wdr-'));
-  const created = createApp({
-    port: 0, dataDir: dir, appSecret: 'test-secret-1234567890',
-    adminPassword: 'haslo-testowe-123', sessionMinutes: 5, secureCookie: false,
-  }, quiet, { fetchFn: fakeFetch });
+  const created = createApp(testConfig(dir), quiet, { oidc: fakeOidc(), fetchFn: fakeFetch });
   await new Promise((r) => { server = created.app.listen(0, r); });
   base = `http://127.0.0.1:${server.address().port}`;
-  const res = await fetch(`${base}/api/login`, { method: 'POST', headers: H, body: JSON.stringify({ username: 'admin', password: 'haslo-testowe-123' }) });
-  cookie = res.headers.get('set-cookie').split(';')[0];
+  ({ cookie } = await oidcLogin(base));
 });
 after(() => { server.close(); fs.rmSync(dir, { recursive: true, force: true }); });
 

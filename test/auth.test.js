@@ -3,71 +3,182 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
+import { DatabaseSync } from 'node:sqlite';
 import { createApp } from '../src/app.js';
 import { makeVault } from '../src/crypto.js';
+import { openDb } from '../src/db.js';
+import { isAllowed } from '../src/oidc.js';
+import { loadConfig, missingConfig } from '../src/config.js';
+import { testConfig, fakeOidc, oidcLogin, TEST_URL } from './helpers.js';
 
-let server, base, dir;
 const H = { 'Content-Type': 'application/json', 'X-Requested-With': 'wdrazacz' };
 const quiet = { info() {}, warn() {} };
+const dirs = [];
+const servers = [];
 
-before(async () => {
-  dir = fs.mkdtempSync(path.join(os.tmpdir(), 'wdr-'));
-  const { app } = createApp({
-    port: 0, dataDir: dir, appSecret: 'test-secret-1234567890',
-    adminPassword: 'haslo-testowe-123', sessionMinutes: 5, secureCookie: false,
-  }, quiet);
-  await new Promise((r) => { server = app.listen(0, r); });
-  base = `http://127.0.0.1:${server.address().port}`;
+async function start(configExtra = {}, oidc = fakeOidc()) {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'wdr-'));
+  dirs.push(dir);
+  const created = createApp(testConfig(dir, configExtra), quiet, { oidc });
+  const server = await new Promise((r) => { const s = created.app.listen(0, () => r(s)); });
+  servers.push(server);
+  return { ...created, oidc, base: `http://127.0.0.1:${server.address().port}` };
+}
+
+let main;
+before(async () => { main = await start(); });
+after(() => {
+  for (const s of servers) s.close();
+  for (const d of dirs) fs.rmSync(d, { recursive: true, force: true });
 });
 
-after(() => { server.close(); fs.rmSync(dir, { recursive: true, force: true }); });
-
-const login = (password) => fetch(`${base}/api/login`, {
-  method: 'POST', headers: H, body: JSON.stringify({ username: 'admin', password }),
-});
+const me = (base, cookie) => fetch(`${base}/api/me`, { headers: { cookie } });
 
 test('API bez sesji zwraca 401', async () => {
   for (const p of ['/api/me', '/api/servers', '/api/cokolwiek']) {
-    const res = await fetch(base + p);
+    const res = await fetch(main.base + p);
     assert.equal(res.status, 401, p);
   }
 });
 
-test('logowanie blednym haslem jest odrzucone', async () => {
-  const res = await login('zle');
+test('stare logowanie haslem nie istnieje', async () => {
+  const res = await fetch(`${main.base}/api/login`, { method: 'POST', headers: H, body: '{}' });
   assert.equal(res.status, 401);
 });
 
-test('logowanie bez naglowka CSRF jest odrzucone', async () => {
-  const res = await fetch(`${base}/api/login`, {
-    method: 'POST', headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ username: 'admin', password: 'haslo-testowe-123' }),
-  });
-  assert.equal(res.status, 403);
+test('/auth/login przekierowuje do dostawcy i ustawia ciasteczko logowania', async () => {
+  const res = await fetch(`${main.base}/auth/login`, { redirect: 'manual' });
+  assert.equal(res.status, 302);
+  assert.match(res.headers.get('location'), /^https:\/\/idp\.example\.com\/authorize\?state=/);
+  const c = res.headers.getSetCookie().find((x) => x.startsWith('wdr_oidc='));
+  assert.match(c, /HttpOnly/);
+  assert.match(c, /SameSite=Lax/);
+  assert.match(c, /Path=\/auth/);
 });
 
-test('poprawne logowanie daje ciasteczko HttpOnly i dostep do /api/me', async () => {
-  const res = await login('haslo-testowe-123');
-  assert.equal(res.status, 200);
-  const cookie = res.headers.get('set-cookie');
-  assert.match(cookie, /HttpOnly/);
-  assert.match(cookie, /SameSite=Strict/);
-  const me = await fetch(`${base}/api/me`, { headers: { cookie: cookie.split(';')[0] } });
-  assert.equal(me.status, 200);
-  assert.equal((await me.json()).username, 'admin');
+test('udane logowanie: sesja HttpOnly, przekierowanie na / i dane w /api/me', async () => {
+  const { res, cookie } = await oidcLogin(main.base);
+  assert.equal(res.status, 302);
+  assert.equal(res.headers.get('location'), '/');
+  assert.match(res.headers.getSetCookie().find((x) => x.startsWith('wdr_sid=')), /HttpOnly/);
+  const r = await me(main.base, cookie);
+  assert.equal(r.status, 200);
+  assert.deepEqual(await r.json(), { name: 'Admin', email: 'admin@example.com' });
+  // adres powrotu do wymiany kodu to publiczny adres aplikacji
+  assert.ok(main.oidc.finished.at(-1).url.startsWith(`${TEST_URL}/auth/callback?`));
+});
+
+test('ponowne logowanie tego samego konta nie tworzy duplikatu', async () => {
+  await oidcLogin(main.base);
+  await oidcLogin(main.base, { code: 'user:drugi' });
+  const n = main.db.prepare("SELECT COUNT(*) AS n FROM users WHERE sub = 'u-1'").get().n;
+  assert.equal(n, 1);
+  assert.equal(main.db.prepare('SELECT COUNT(*) AS n FROM users').get().n, 2);
+});
+
+test('zly state albo brak ciasteczka logowania = odrzucenie', async () => {
+  const { res, cookie } = await oidcLogin(main.base, { tamperState: true });
+  assert.equal(res.headers.get('location'), '/?error=state');
+  assert.equal(cookie, undefined);
+
+  const start = await fetch(`${main.base}/auth/login`, { redirect: 'manual' });
+  const state = new URL(start.headers.get('location')).searchParams.get('state');
+  const noCookie = await fetch(`${main.base}/auth/callback?code=ok&state=${state}`, { redirect: 'manual' });
+  assert.equal(noCookie.headers.get('location'), '/?error=state');
+});
+
+test('powtorne uzycie tego samego state jest odrzucone', async () => {
+  const start = await fetch(`${main.base}/auth/login`, { redirect: 'manual' });
+  const lc = start.headers.getSetCookie().find((x) => x.startsWith('wdr_oidc=')).split(';')[0];
+  const state = new URL(start.headers.get('location')).searchParams.get('state');
+  const url = `${main.base}/auth/callback?code=ok&state=${state}`;
+  const first = await fetch(url, { redirect: 'manual', headers: { cookie: lc } });
+  assert.equal(first.headers.get('location'), '/');
+  const second = await fetch(url, { redirect: 'manual', headers: { cookie: lc } });
+  assert.equal(second.headers.get('location'), '/?error=state');
+});
+
+test('blad wymiany kodu i anulowanie u dostawcy', async () => {
+  const bad = await oidcLogin(main.base, { code: 'bad' });
+  assert.equal(bad.res.headers.get('location'), '/?error=provider');
+  assert.equal(bad.cookie, undefined);
+
+  const start = await fetch(`${main.base}/auth/login`, { redirect: 'manual' });
+  const lc = start.headers.getSetCookie().find((x) => x.startsWith('wdr_oidc=')).split(';')[0];
+  const state = new URL(start.headers.get('location')).searchParams.get('state');
+  const denied = await fetch(`${main.base}/auth/callback?error=access_denied&state=${state}`, { redirect: 'manual', headers: { cookie: lc } });
+  assert.equal(denied.headers.get('location'), '/?error=denied');
+});
+
+test('dostawca niedostepny przy starcie logowania', async () => {
+  const down = await start({}, { ...fakeOidc(), async start() { throw new Error('ECONNREFUSED'); } });
+  const res = await fetch(`${down.base}/auth/login`, { redirect: 'manual' });
+  assert.equal(res.headers.get('location'), '/?error=provider');
+});
+
+test('lista dozwolonych e-maili blokuje inne konta', async () => {
+  const limited = await start({ oidc: { allowedEmails: ['admin@example.com'], allowedGroups: [] } });
+  const ok = await oidcLogin(limited.base);
+  assert.ok(ok.cookie);
+  const other = await oidcLogin(limited.base, { code: 'user:obcy' });
+  assert.equal(other.res.headers.get('location'), '/?error=forbidden');
+  assert.equal(other.cookie, undefined);
+});
+
+test('isAllowed: e-maile, grupy i niezweryfikowany e-mail', () => {
+  const rules = { allowedEmails: ['a@example.com'], allowedGroups: ['deployers'] };
+  assert.equal(isAllowed({ email: 'x@example.com' }, { allowedEmails: [], allowedGroups: [] }), true);
+  assert.equal(isAllowed({ email: 'A@Example.com' }, rules), true);
+  assert.equal(isAllowed({ email: 'a@example.com', email_verified: false }, rules), false);
+  assert.equal(isAllowed({ email: 'b@example.com', groups: ['deployers'] }, rules), true);
+  assert.equal(isAllowed({ email: 'b@example.com', groups: ['inni'] }, rules), false);
 });
 
 test('wylogowanie niszczy sesje', async () => {
-  const res = await login('haslo-testowe-123');
-  const c = res.headers.get('set-cookie').split(';')[0];
-  await fetch(`${base}/api/logout`, { method: 'POST', headers: { ...H, cookie: c } });
-  const me = await fetch(`${base}/api/me`, { headers: { cookie: c } });
-  assert.equal(me.status, 401);
+  const { cookie } = await oidcLogin(main.base);
+  await fetch(`${main.base}/api/logout`, { method: 'POST', headers: { ...H, cookie } });
+  assert.equal((await me(main.base, cookie)).status, 401);
 });
 
-test('strona glowna bez sesji pokazuje logowanie', async () => {
-  const html = await (await fetch(base + '/')).text();
+test('strona glowna bez sesji pokazuje logowanie, a /auth/provider nazwe dostawcy', async () => {
+  const html = await (await fetch(`${main.base}/`)).text();
   assert.match(html, /logowanie/);
+  assert.deepEqual(await (await fetch(`${main.base}/auth/provider`)).json(), { name: 'Testowy IdP' });
+});
+
+test('konfiguracja: zmienne Cloudrona, Secure dla https i brakujace ustawienia', () => {
+  const c = loadConfig({
+    APP_SECRET: 'x'.repeat(20),
+    CLOUDRON_APP_ORIGIN: 'https://deployer.example.com',
+    CLOUDRON_OIDC_ISSUER: 'https://my.example.com/openid',
+    CLOUDRON_OIDC_CLIENT_ID: 'cid',
+    CLOUDRON_OIDC_CLIENT_SECRET: 'csecret',
+  });
+  assert.equal(c.oidc.redirectUri, 'https://deployer.example.com/auth/callback');
+  assert.equal(c.oidc.providerName, 'Cloudron');
+  assert.equal(c.secureCookie, true);
+  assert.deepEqual(missingConfig(c), []);
+
+  const g = loadConfig({ OIDC_ALLOWED_GROUPS: 'deployers', OIDC_ALLOWED_EMAILS: 'A@Example.com, b@example.com' });
+  assert.match(g.oidc.scopes, /groups/);
+  assert.deepEqual(g.oidc.allowedEmails, ['a@example.com', 'b@example.com']);
+  assert.equal(missingConfig(g).length, 5);
+});
+
+test('migracja: stara tabela users z haslem jest zastapiona', () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'wdr-'));
+  dirs.push(dir);
+  const old = new DatabaseSync(path.join(dir, 'wdrazacz.db'));
+  old.exec(`CREATE TABLE users (id INTEGER PRIMARY KEY, username TEXT NOT NULL UNIQUE, password_hash TEXT NOT NULL);
+    CREATE TABLE sessions (token_hash TEXT PRIMARY KEY, user_id INTEGER NOT NULL REFERENCES users(id), expires_at INTEGER NOT NULL);
+    INSERT INTO users(username, password_hash) VALUES ('admin', 'scrypt$00$00');
+    INSERT INTO sessions VALUES ('abc', 1, 9999999999999);`);
+  old.close();
+  const db = openDb(dir);
+  const cols = db.prepare('PRAGMA table_info(users)').all().map((c) => c.name);
+  assert.ok(cols.includes('sub') && !cols.includes('password_hash'));
+  assert.equal(db.prepare('SELECT COUNT(*) AS n FROM sessions').get().n, 0);
+  db.close();
 });
 
 test('szyfrowanie tokenow: odczyt zwraca oryginal, blob nie zawiera jawnego tekstu', () => {
@@ -76,10 +187,4 @@ test('szyfrowanie tokenow: odczyt zwraca oryginal, blob nie zawiera jawnego teks
   assert.ok(!blob.includes('ghp_'));
   assert.equal(v.decrypt(blob), 'ghp_przykladowytoken');
   assert.throws(() => makeVault('inny-sekret-1234567890').decrypt(blob));
-});
-
-test('limit prob logowania blokuje po 5 bledach', async () => {
-  let last;
-  for (let i = 0; i < 6; i++) last = await login('zle');
-  assert.equal(last.status, 429);
 });
