@@ -21,9 +21,30 @@ Ograniczenie dostepu (opcjonalnie, po przecinku):
 
 Puste oba = wchodzi kazdy, kto zaloguje sie u dostawcy. Przy publicznym dostawcy ustaw ograniczenie.
 
-## Docker Compose (zalecane)
+## Instalacja w Cloudronie (pakiet spolecznosci)
 
-    cp .env.example .env      # uzupelnij APP_SECRET, APP_URL i dane OIDC
+Wymaga Cloudrona 9.1 lub nowszego. W Cloudronie: App Store -> Community -> wklej adres:
+
+    https://github.com/gadziunet/cloudron-deployer/blob/main/CloudronVersions.json
+
+albo z terminala: `cloudron install --versions-url <adres wyzej>`.
+
+Logowanie przez Cloudron (OIDC) dziala od razu. Kto ma dostep, ustawiasz w Cloudronie
+w ustawieniach aplikacji (Access Control). Klucz szyfrowania tworzy sie sam w `/app/data`.
+
+### Wydania (dla autora)
+
+1. Tag `vX.Y.Z` (albo `vX.Y.Z-N` dla wersji testowych, np. `v2.0.0-1`) buduje obraz
+   i dopisuje wersje do `CloudronVersions.json` na `main` ze stanem `testing`.
+2. Po sprawdzeniu: GitHub -> Actions -> "Wersja Cloudron" -> wersja + `published`.
+   Tam tez mozna wycofac wersje (`revoked`).
+
+Zmiany do wersji wpisuj w `CHANGELOG` (sekcja `[X.Y.Z]`). Opis aplikacji: `DESCRIPTION.md`,
+wiadomosc po instalacji: `POSTINSTALL.md`.
+
+## Docker Compose
+
+    cp .env.example .env      # uzupelnij APP_URL i dane OIDC (APP_SECRET zalecany)
     docker compose up -d
 
 Obraz (`ghcr.io/gadziunet/cloudron-deployer`) buduje GitHub Actions: tag `edge` to ostatni commit z `main`,
@@ -31,7 +52,7 @@ tagi `vX.Y.Z` daja wersje `X.Y.Z`, `X.Y` i `latest`.
 
 Aplikacja powinna stac za reverse proxy z HTTPS pod adresem `APP_URL`.
 Dane (baza) sa w wolumenie `cloudron-deployer-data`.
-Kontener dziala jako uzytkownik `node` (uid 1000), wiec katalog z danymi musi nalezec do uid 1000.
+Kontener startuje jako root, ustawia wlasciciela katalogu danych i dalej dziala jako uzytkownik `node`.
 
 Budowanie lokalnie zamiast pobierania: `docker build -t cloudron-deployer .` i w compose zamien `image:` na `cloudron-deployer`.
 
@@ -39,7 +60,7 @@ Budowanie lokalnie zamiast pobierania: `docker build -t cloudron-deployer .` i w
 
 | Zmienna | Opis |
 |---|---|
-| `APP_SECRET` | klucz do szyfrowania tokenow w bazie (min. 16 znakow); zmiana uniewaznia zapisane tokeny |
+| `APP_SECRET` | klucz do szyfrowania tokenow w bazie (min. 16 znakow); zmiana uniewaznia zapisane tokeny. Bez niego klucz tworzy sie sam w pliku `app_secret` w katalogu danych |
 | `APP_URL` | publiczny adres aplikacji, np. `https://deployer.example.com` |
 | `OIDC_ISSUER`, `OIDC_CLIENT_ID`, `OIDC_CLIENT_SECRET` | dane klienta OIDC |
 | `OIDC_PROVIDER_NAME` | nazwa na przycisku logowania (domyslnie `OIDC`) |
@@ -73,3 +94,7 @@ robi to recznie. Token musi miec uprawnienie `read:packages`.
 ## Testy
 
     npm test
+
+## Licencja
+
+AGPL-3.0, zobacz [LICENSE](LICENSE).

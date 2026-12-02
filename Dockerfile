@@ -6,8 +6,9 @@ COPY package*.json ./
 RUN npm ci --omit=dev
 COPY src ./src
 COPY public ./public
+COPY start.sh ./start.sh
 ENV NODE_ENV=production DATA_DIR=/data PORT=3000
 VOLUME /data
 EXPOSE 3000
-USER node
-CMD ["node", "src/server.js"]
+# Start jako root: start.sh ustawia wlasciciela katalogu danych i przechodzi na uzytkownika "node"
+CMD ["/app/start.sh"]

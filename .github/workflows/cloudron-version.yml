@@ -1,0 +1,42 @@
+name: Wersja Cloudron
+
+# Zmiana stanu wersji w CloudronVersions.json (na main):
+# published = dla wszystkich, testing = testowa, revoked = wycofana
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: Wersja (np. 2.0.0)
+        required: true
+      state:
+        description: Nowy stan
+        required: true
+        type: choice
+        options: [published, testing, revoked]
+
+permissions:
+  contents: write
+
+concurrency: cloudron-versions
+
+jobs:
+  state:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+
+      - name: Zmien stan
+        env:
+          VERSION: ${{ inputs.version }}
+          STATE: ${{ inputs.state }}
+        run: |
+          jq -e --arg v "$VERSION" '.versions[$v]' CloudronVersions.json > /dev/null || { echo "Brak wersji $VERSION"; exit 1; }
+          jq --arg v "$VERSION" --arg s "$STATE" '.versions[$v].publishState = $s | .versions[$v].ts = (now | strftime("%a, %d %b %Y %H:%M:%S GMT"))' CloudronVersions.json > v.json
+          mv v.json CloudronVersions.json
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add CloudronVersions.json
+          git commit -m "CloudronVersions.json: $VERSION ($STATE)"
+          git push

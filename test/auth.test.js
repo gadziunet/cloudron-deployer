@@ -188,3 +188,28 @@ test('szyfrowanie tokenow: odczyt zwraca oryginal, blob nie zawiera jawnego teks
   assert.equal(v.decrypt(blob), 'ghp_przykladowytoken');
   assert.throws(() => makeVault('inny-sekret-1234567890').decrypt(blob));
 });
+
+test('klucz szyfrowania: tworzony raz i potem czytany z pliku', async () => {
+  const { loadOrCreateSecret } = await import('../src/secret.js');
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'wdr-'));
+  dirs.push(dir);
+  const a = loadOrCreateSecret(dir, quiet);
+  const b = loadOrCreateSecret(dir, quiet);
+  assert.equal(a, b);
+  assert.ok(a.length >= 32);
+  assert.equal(fs.statSync(path.join(dir, 'app_secret')).mode & 0o777, 0o600);
+});
+
+test('nazwa dostawcy z Cloudrona (CLOUDRON_OIDC_PROVIDER_NAME)', () => {
+  assert.equal(loadConfig({ CLOUDRON_OIDC_ISSUER: 'x', CLOUDRON_OIDC_PROVIDER_NAME: 'Moj Cloudron' }).oidc.providerName, 'Moj Cloudron');
+  assert.equal(loadConfig({ CLOUDRON_OIDC_PROVIDER_NAME: 'Moj Cloudron', OIDC_PROVIDER_NAME: 'Authentik' }).oidc.providerName, 'Authentik');
+});
+
+test('manifest Cloudron: wymagane pola publikacji i dodatki', () => {
+  const m = JSON.parse(fs.readFileSync(new URL('../CloudronManifest.json', import.meta.url), 'utf8'));
+  for (const k of ['id', 'title', 'tagline', 'website', 'iconUrl', 'packagerName', 'packagerUrl', 'healthCheckPath', 'changelog', 'description']) assert.ok(m[k], k);
+  assert.ok(m.mediaLinks.length > 0);
+  assert.equal(m.addons.oidc.loginRedirectUri, '/auth/callback');
+  assert.deepEqual(m.addons.localstorage.sqlite.paths, ['/app/data/wdrazacz.db']);
+  assert.equal(m.healthCheckPath, '/healthz');
+});

@@ -1,0 +1,44 @@
+{
+  "manifestVersion": 2,
+  "id": "pl.gadziunet.cloudrondeployer",
+  "title": "Cloudron Deployer",
+  "tagline": "Deploy your own app images to Cloudron servers",
+  "version": "2.0.0",
+  "minBoxVersion": "9.1.0",
+  "description": "file://DESCRIPTION.md",
+  "changelog": "file://CHANGELOG",
+  "postInstallMessage": "file://POSTINSTALL.md",
+  "icon": "file://logo.png",
+  "iconUrl": "https://raw.githubusercontent.com/gadziunet/cloudron-deployer/main/logo.png",
+  "website": "https://github.com/gadziunet/cloudron-deployer",
+  "packagerName": "Gadziunet",
+  "packagerUrl": "https://github.com/gadziunet",
+  "upstreamLicense": {
+    "name": "AGPL-3.0",
+    "url": "https://github.com/gadziunet/cloudron-deployer/blob/main/LICENSE"
+  },
+  "tags": [
+    "devops",
+    "developer"
+  ],
+  "mediaLinks": [
+    "https://raw.githubusercontent.com/gadziunet/cloudron-deployer/main/docs/screenshots/repositories.png",
+    "https://raw.githubusercontent.com/gadziunet/cloudron-deployer/main/docs/screenshots/deploy.png",
+    "https://raw.githubusercontent.com/gadziunet/cloudron-deployer/main/docs/screenshots/settings.png"
+  ],
+  "httpPort": 3000,
+  "healthCheckPath": "/healthz",
+  "memoryLimit": 536870912,
+  "addons": {
+    "localstorage": {
+      "sqlite": {
+        "paths": [
+          "/app/data/wdrazacz.db"
+        ]
+      }
+    },
+    "oidc": {
+      "loginRedirectUri": "/auth/callback"
+    }
+  }
+}

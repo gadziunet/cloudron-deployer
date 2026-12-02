@@ -22,7 +22,7 @@ export function loadConfig(env = process.env) {
       issuer: env.OIDC_ISSUER || env.CLOUDRON_OIDC_ISSUER || '',
       clientId: env.OIDC_CLIENT_ID || env.CLOUDRON_OIDC_CLIENT_ID || '',
       clientSecret: env.OIDC_CLIENT_SECRET || env.CLOUDRON_OIDC_CLIENT_SECRET || '',
-      providerName: env.OIDC_PROVIDER_NAME || (env.CLOUDRON_OIDC_ISSUER ? 'Cloudron' : 'OIDC'),
+      providerName: env.OIDC_PROVIDER_NAME || env.CLOUDRON_OIDC_PROVIDER_NAME || (env.CLOUDRON_OIDC_ISSUER ? 'Cloudron' : 'OIDC'),
       scopes: env.OIDC_SCOPES || defaultScopes,
       redirectUri: publicUrl ? `${publicUrl}/auth/callback` : '',
       allowedEmails: list(env.OIDC_ALLOWED_EMAILS, true),

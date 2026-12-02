@@ -39,7 +39,7 @@ export function initHeader() {
       toggle.textContent = open ? '✕' : '☰';
     },
   });
-  header.replaceChildren(el('a', { class: 'brand', href: '/', textContent: 'Wdrażacz' }), toggle, nav);
+  header.replaceChildren(el('a', { class: 'brand', href: '/', textContent: 'Cloudron Deployer' }), toggle, nav);
 }
 
 // Tekst i kolor dla daty ważności tokenu (YYYY-MM-DD lub null)

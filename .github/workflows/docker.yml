@@ -31,7 +31,7 @@ jobs:
             type=edge,branch=main
             type=semver,pattern={{version}}
             type=semver,pattern={{major}}.{{minor}}
-            type=raw,value=latest,enable=${{ startsWith(github.ref, 'refs/tags/v') }}
+            type=raw,value=latest,enable=${{ startsWith(github.ref, 'refs/tags/v') && !contains(github.ref, '-') }}
 
       - uses: docker/build-push-action@v6
         with:
@@ -41,3 +41,46 @@ jobs:
           labels: ${{ steps.meta.outputs.labels }}
           cache-from: type=gha
           cache-to: type=gha,mode=max
+
+  # Tag vX.Y.Z albo vX.Y.Z-N: dopisuje wersje do CloudronVersions.json na main (stan "testing").
+  # Wersje dla wszystkich ustawia sie potem recznie: Actions -> "Wersja Cloudron" -> published.
+  cloudron-version:
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    concurrency: cloudron-versions
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          path: src
+
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+          path: main
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Dopisz wersje
+        working-directory: src
+        run: |
+          VERSION="${GITHUB_REF_NAME#v}"
+          # katalog wersji jest tylko na main; przy pierwszym wydaniu tworzymy pusty
+          if [ -f ../main/CloudronVersions.json ]; then cp ../main/CloudronVersions.json .; else echo '{"stable": true, "versions": {}}' > CloudronVersions.json; fi
+          jq --arg v "$VERSION" '.version = $v' CloudronManifest.json > m.json && mv m.json CloudronManifest.json
+          npx --yes cloudron@9 versions add --image "ghcr.io/${GITHUB_REPOSITORY,,}:$VERSION" --state testing
+          npx --yes cloudron@9 versions verify
+          cp CloudronVersions.json ../main/CloudronVersions.json
+
+      - name: Zapisz na main
+        working-directory: main
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add CloudronVersions.json
+          git commit -m "CloudronVersions.json: ${GITHUB_REF_NAME#v} (testing)"
+          git push
