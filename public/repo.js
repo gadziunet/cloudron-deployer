@@ -1,11 +1,11 @@
-import { api, el, initHeader, STATUS, followDeployment } from './common.js';
+import { api, el, initHeader, statusInfo, followDeployment, showAlerts, t } from './common.js';
 
 initHeader();
 const $ = (id) => document.getElementById(id);
 const name = new URLSearchParams(location.search).get('name') || '';
 const [owner, repo] = name.split('/');
 const base = `/api/repos/${encodeURIComponent(owner)}/${encodeURIComponent(repo)}`;
-const KIND = { testowa: 'testowy', produkcja: 'produkcyjny' };
+const kindFull = (kind) => t(`kind_full.${kind}`);
 
 let targets = {};   // { "<id serwera>": "domena" }
 let servers = [];
@@ -15,16 +15,16 @@ const currentServer = () => servers.find((s) => String(s.id) === $('server').val
 function showServer() {
   const s = currentServer();
   if (!s) {
-    $('server-hint').textContent = 'Brak serwerów. Dodaj serwer w ustawieniach.';
+    $('server-hint').textContent = t('repo.no_servers');
     $('domain').value = '';
     return;
   }
-  $('server-hint').textContent = `${s.address} · serwer ${KIND[s.kind] || s.kind}`;
+  $('server-hint').textContent = `${s.address} · ${kindFull(s.kind)}`;
   const domain = targets[s.id] || '';
   $('domain').value = domain;
   $('domain-hint').textContent = domain
-    ? 'Zapamiętana dla tego repozytorium i serwera.'
-    : 'Przy pierwszym razie wpisz domenę, zostanie zapamiętana.';
+    ? t('repo.domain_remembered')
+    : t('repo.domain_first');
 }
 
 async function saveDomain() {
@@ -35,25 +35,20 @@ async function saveDomain() {
     const r = await api(`${base}/targets/${s.id}`, { method: 'PUT', body: JSON.stringify({ app_domain: value }) });
     targets[s.id] = r.app_domain;
     $('domain').value = r.app_domain;
-    $('domain-hint').textContent = 'Zapamiętano.';
+    $('domain-hint').textContent = t('repo.saved');
     $('error').textContent = '';
   } catch (e) { $('error').textContent = e.message; }
 }
 
 async function init() {
-  if (!owner || !repo) { $('error').textContent = 'Brak nazwy repozytorium.'; return; }
+  if (!owner || !repo) { $('error').textContent = t('repo.no_name'); return; }
   $('title').textContent = name;
-  api('/api/alerts').then((list) => {
-    for (const a of list) {
-      $('alerts').append(el('div', { class: 'alert', role: 'alert' }, `⚠ ${a.message}`,
-        el('a', { href: '/settings.html', textContent: 'Zmień w ustawieniach' })));
-    }
-  });
+  showAlerts($('alerts'));
 
   try {
     [servers, targets] = await Promise.all([api('/api/servers'), api(`${base}/targets`)]);
     for (const s of servers) {
-      $('server').append(el('option', { value: String(s.id), textContent: `${s.name} (${KIND[s.kind] || s.kind})` }));
+      $('server').append(el('option', { value: String(s.id), textContent: `${s.name} (${kindFull(s.kind)})` }));
     }
     // ostatnio wybrany serwer dla tego repozytorium
     const saved = localStorage.getItem(`server:${name}`);
@@ -62,13 +57,13 @@ async function init() {
 
     const { latest, tags, warning } = await api(`${base}/tags`);
     if (!tags.length) {
-      $('tag-hint').textContent = 'Nie znaleziono żadnego obrazu w ghcr.io ani tagu git.';
+      $('tag-hint').textContent = t('repo.no_tags');
     }
     if (warning) $('tag-hint').textContent = warning;
-    for (const t of tags) {
+    for (const tg of tags) {
       $('tag').append(el('option', {
-        value: t.name,
-        textContent: t.name + (t.name === latest ? ' (najnowszy)' : '') + (t.prerelease ? ' [wstępna]' : '') + (t.image ? '' : ' [tylko tag git]'),
+        value: tg.name,
+        textContent: [tg.name, tg.name === latest && t('repo.latest'), tg.prerelease && t('repo.prerelease'), !tg.image && t('repo.git_only')].filter(Boolean).join(' '),
       }));
     }
     if (latest) $('tag').value = latest;
@@ -79,14 +74,14 @@ async function run(action) {
   $('error').textContent = '';
   const tag = $('tag').value;
   const s = currentServer();
-  if (!tag) { $('error').textContent = 'Brak tagu do wdrożenia.'; return; }
-  if (!s) { $('error').textContent = 'Wybierz serwer.'; return; }
+  if (!tag) { $('error').textContent = t('repo.err_no_tag'); return; }
+  if (!s) { $('error').textContent = t('repo.err_no_server'); return; }
   const domain = $('domain').value.trim();
-  if (!domain) { $('error').textContent = 'Wpisz domenę aplikacji.'; return; }
+  if (!domain) { $('error').textContent = t('repo.err_no_domain'); return; }
   if (action === 'install') {
-    if (!domain.includes('.')) { $('error').textContent = 'Do instalacji wpisz pełną domenę (np. app.example.com).'; return; }
-    if (!confirm(`Zainstalować NOWĄ aplikację ${name}:${tag} na serwerze ${s.name} pod adresem ${domain}?`)) return;
-  } else if (s.kind === 'produkcja' && !confirm(`Wdrożyć ${name}:${tag} na serwer produkcyjny ${s.name}?`)) {
+    if (!domain.includes('.')) { $('error').textContent = t('repo.err_full_domain'); return; }
+    if (!confirm(t('repo.confirm_install', { repo: name, tag, server: s.name, domain }))) return;
+  } else if (s.kind === 'produkcja' && !confirm(t('repo.confirm_prod', { repo: name, tag, server: s.name }))) {
     return;
   }
   $('deploy').disabled = true;
@@ -96,7 +91,7 @@ async function run(action) {
     const { id } = await api('/api/deployments', { method: 'POST', body: JSON.stringify({ repo: name, tag, server_id: s.id, action }) });
     $('run').hidden = false;
     await followDeployment(id, (d) => {
-      const st = STATUS[d.status] || { text: d.status, cls: '' };
+      const st = statusInfo(d.status);
       $('status').textContent = st.text;
       $('status').className = `badge ${st.cls}`;
       $('log').textContent = d.log;

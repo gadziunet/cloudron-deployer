@@ -8,7 +8,9 @@ export function daysLeft(expires, today = new Date()) {
 }
 
 // Zwraca ostrzeżenia dla tokenów, którym zostało WARN_DAYS dni lub mniej (albo już wygasły).
-export function buildAlerts({ githubExpires, servers }, today = new Date()) {
+import { translate } from './i18n.js';
+
+export function buildAlerts({ githubExpires, servers }, today = new Date(), t = (k, p) => translate('en', k, p)) {
   const items = [];
   if (githubExpires) items.push({ kind: 'github', name: 'GitHub', expires: githubExpires });
   for (const s of servers) {
@@ -17,14 +19,10 @@ export function buildAlerts({ githubExpires, servers }, today = new Date()) {
   return items
     .map((i) => ({ ...i, days: daysLeft(i.expires, today) }))
     .filter((i) => i.days <= WARN_DAYS)
-    .map((i) => ({
-      ...i,
-      expired: i.days < 0,
-      message: i.days < 0
-        ? `Token ${i.kind === 'github' ? 'GitHub' : `serwera ${i.name}`} wygasl ${i.expires}`
-        : i.days === 0
-          ? `Token ${i.kind === 'github' ? 'GitHub' : `serwera ${i.name}`} wygasa dzisiaj (${i.expires})`
-          : `Token ${i.kind === 'github' ? 'GitHub' : `serwera ${i.name}`} wygasa ${i.expires} (za ${i.days} dni)`,
-    }))
+    .map((i) => {
+      const subject = i.kind === 'github' ? t('alerts.subject_github') : t('alerts.subject_server', { name: i.name });
+      const key = i.days < 0 ? 'alerts.expired' : i.days === 0 ? 'alerts.today' : 'alerts.in_days';
+      return { ...i, expired: i.days < 0, message: t(key, { subject, date: i.expires, days: i.days }) };
+    })
     .sort((a, b) => a.days - b.days);
 }

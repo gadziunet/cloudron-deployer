@@ -11,6 +11,7 @@ import { reposRouter } from './repos.js';
 import { makeDeployer, defaultRunCli } from './deploy.js';
 import { deploymentsRouter } from './deployments.js';
 import { makeRegistrySync } from './registry.js';
+import { i18nMiddleware } from './i18n.js';
 
 const publicDir = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'public');
 
@@ -23,6 +24,7 @@ export function createApp(config, log = console, { fetchFn = fetch, runCli = def
   const app = express();
   app.disable('x-powered-by');
   app.use(express.json({ limit: '100kb' }));
+  app.use(i18nMiddleware(config.defaultLanguage));
   app.use((req, res, next) => {
     res.setHeader('X-Content-Type-Options', 'nosniff');
     res.setHeader('X-Frame-Options', 'DENY');
@@ -59,6 +61,6 @@ export function createApp(config, log = console, { fetchFn = fetch, runCli = def
     res.sendFile(path.join(publicDir, auth.sessionFrom(req) ? 'index.html' : 'login.html'));
   });
 
-  app.use((req, res) => res.status(404).json({ error: 'Nie znaleziono' }));
+  app.use((req, res) => res.status(404).json({ error: req.t('errors.not_found'), code: 'errors.not_found' }));
   return { app, db, vault, auth, deployer };
 }

@@ -11,6 +11,8 @@ export function loadConfig(env = process.env) {
   const defaultScopes = allowedGroups.length ? 'openid profile email groups' : 'openid profile email';
   return {
     port: Number(env.PORT || 3000),
+    // Język, gdy przeglądarka nie podaje obsługiwanego (en, pl, de)
+    defaultLanguage: env.DEFAULT_LANGUAGE || 'en',
     dataDir: env.DATA_DIR || path.resolve('data'),
     appSecret: secret,
     publicUrl,
@@ -34,8 +36,8 @@ export function loadConfig(env = process.env) {
 // Brakujące ustawienia (puste = wszystko w porządku)
 export function missingConfig(config) {
   const missing = [];
-  if (!config.appSecret || config.appSecret.length < 16) missing.push('APP_SECRET (min. 16 znakow)');
-  if (!config.publicUrl) missing.push('APP_URL (publiczny adres aplikacji, np. https://deployer.example.com)');
+  if (!config.appSecret || config.appSecret.length < 16) missing.push('APP_SECRET (at least 16 characters)');
+  if (!config.publicUrl) missing.push('APP_URL (public address of the app, e.g. https://deployer.example.com)');
   if (!config.oidc.issuer) missing.push('OIDC_ISSUER');
   if (!config.oidc.clientId) missing.push('OIDC_CLIENT_ID');
   if (!config.oidc.clientSecret) missing.push('OIDC_CLIENT_SECRET');

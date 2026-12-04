@@ -2,12 +2,35 @@
 
 const TIMEOUT_MS = 10_000;
 
+// Błąd do pokazania użytkownikowi: message to klucz tłumaczenia (public/locales), params to wartości do wstawienia
 export class UserError extends Error {
-  constructor(message, status = 400) {
-    super(message);
+  constructor(key, status = 400, params = {}) {
+    super(key);
     this.status = status;
+    this.params = params;
   }
 }
+
+// Tekst błędu w danym języku (t = funkcja tłumacząca)
+export function errorText(t, e) {
+  return e instanceof UserError ? t(e.message, e.params) : t('errors.unexpected');
+}
+
+// Odpowiedź z błędem w języku użytkownika ({ error: tekst, code: klucz })
+export function sendError(req, res, e) {
+  if (e instanceof UserError) return res.status(e.status).json({ error: req.t(e.message, e.params), code: e.message });
+  console.error(e);
+  res.status(500).json({ error: req.t('errors.server_error'), code: 'errors.server_error' });
+}
+
+// Obsługa błędów dla tras async
+export const wrap = (fn) => async (req, res) => {
+  try {
+    await fn(req, res);
+  } catch (e) {
+    sendError(req, res, e);
+  }
+};
 
 // Przyjmuje "my.example.com", "https://my.example.com/" lub "my.example.com:3000"
 export function normalizeAddress(input) {
@@ -15,7 +38,7 @@ export function normalizeAddress(input) {
   a = a.replace(/^https?:\/\//i, '');
   a = a.split('/')[0];
   if (!/^[a-z0-9]([a-z0-9.-]*[a-z0-9])?(:\d{1,5})?$/i.test(a)) {
-    throw new UserError('Niepoprawny adres serwera (np. my.example.com)');
+    throw new UserError('errors.bad_address');
   }
   return a.toLowerCase();
 }
@@ -32,10 +55,10 @@ export async function verifyGithubToken(fetchFn, token) {
       signal: AbortSignal.timeout(TIMEOUT_MS),
     });
   } catch {
-    throw new UserError('Nie mozna polaczyc sie z GitHub', 502);
+    throw new UserError('errors.github_unreachable', 502);
   }
-  if (res.status === 401) throw new UserError('GitHub odrzucil token (zly lub wygasniety)');
-  if (!res.ok) throw new UserError(`GitHub zwrocil blad ${res.status}`, 502);
+  if (res.status === 401) throw new UserError('errors.github_token_bad');
+  if (!res.ok) throw new UserError('errors.github_status', 502, { status: res.status });
   const data = await res.json();
   return { login: data.login };
 }
@@ -58,7 +81,7 @@ export async function cloudronRequest(fetchFn, address, token, apiPath, { method
     }
     return res;
   } catch {
-    throw new UserError(`Nie mozna polaczyc sie z serwerem ${address} (adres, siec, certyfikat?)`, 502);
+    throw new UserError('errors.server_unreachable', 502, { address });
   }
 }
 
@@ -77,11 +100,9 @@ export async function verifyCloudron(fetchFn, address, token) {
   const res = await cloudronRequest(fetchFn, address, token, '/api/v1/apps');
   if (res.status === 401 || res.status === 403) {
     const msg = await serverMessage(res);
-    throw new UserError(
-      `Cloudron odrzucil token API (${res.status}${msg ? `: ${msg}` : ''}). Sprawdz, czy token jest z tego serwera i ma odczyt i zapis.`
-    );
+    throw new UserError('errors.cloudron_token_rejected_detail', 400, { detail: `${res.status}${msg ? `: ${msg}` : ''}` });
   }
-  if (!res.ok) throw new UserError(`Cloudron zwrocil blad ${res.status}`, 502);
+  if (!res.ok) throw new UserError('errors.cloudron_status', 502, { status: res.status });
 
   // nazwa wlasciciela tokenu jest tylko informacja dodatkowa
   let username = 'token dziala';
@@ -101,7 +122,7 @@ export function parseExpires(input) {
   const v = String(input).trim();
   const d = new Date(`${v}T00:00:00Z`);
   if (!/^\d{4}-\d{2}-\d{2}$/.test(v) || Number.isNaN(d.getTime()) || d.toISOString().slice(0, 10) !== v) {
-    throw new UserError('Niepoprawna data (format RRRR-MM-DD)');
+    throw new UserError('errors.bad_date');
   }
   return v;
 }

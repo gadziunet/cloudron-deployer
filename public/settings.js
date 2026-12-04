@@ -1,4 +1,4 @@
-import { api, el, initHeader, expiryInfo, dateInput } from './common.js';
+import { api, el, initHeader, expiryInfo, dateInput, t } from './common.js';
 
 initHeader();
 const $ = (id) => document.getElementById(id);
@@ -14,8 +14,8 @@ function showRegistry(results) {
   box.textContent = '';
   for (const r of results || []) {
     const text = r.ok
-      ? `${r.server}: ghcr.io ${r.action === 'updated' ? 'zaktualizowany' : 'dodany'}`
-      : `${r.server}: BŁĄD, ${r.message}`;
+      ? t(r.action === 'updated' ? 'settings.registry_updated' : 'settings.registry_added', { server: r.server })
+      : t('settings.registry_error', { server: r.server, message: r.message });
     box.append(el('div', { class: r.ok ? 'ok-text' : 'err-text', textContent: text }));
   }
 }
@@ -28,7 +28,7 @@ async function loadGithub() {
   if (s.configured) {
     const info = expiryInfo(s.expires);
     const label = el('small', { class: info.cls, textContent: info.text });
-    const userInput = el('input', { value: s.username || '', placeholder: s.login, title: 'Użytkownik ghcr.io' });
+    const userInput = el('input', { value: s.username || '', placeholder: s.login, title: t('settings.ghcr_user_title') });
     userInput.className = 'date';
     userInput.addEventListener('change', async () => {
       try {
@@ -37,18 +37,18 @@ async function loadGithub() {
       } catch (err) { say($('github-msg'), err.message); }
     });
     box.append(el('div', { class: 'row' },
-      el('span', {}, `Połączono jako ${s.login}`, label,
-        el('small', { textContent: 'Użytkownik ghcr.io (zmiana wysyła dane na serwery):' }), userInput,
+      el('span', {}, t('settings.connected_as', { login: s.login }), label,
+        el('small', { textContent: t('settings.ghcr_user_label') }), userInput,
         dateInput(s.expires, async (value) => {
           await api('/api/settings/github', { method: 'PATCH', body: JSON.stringify({ expires: value }) });
           loadGithub();
         })),
       el('button', {
-        class: 'danger', textContent: 'Usuń',
+        class: 'danger', textContent: t('common.delete'),
         onclick: async () => { await api('/api/settings/github', { method: 'DELETE' }); loadGithub(); },
       })));
   } else {
-    box.textContent = 'Brak tokenu.';
+    box.textContent = t('settings.no_token');
   }
 }
 
@@ -59,7 +59,7 @@ $('github-form').addEventListener('submit', async (e) => {
     $('github-token').value = '';
     $('github-expires').value = '';
     $('github-username').value = '';
-    say($('github-msg'), `Zapisano. Konto: ${r.login}`, true);
+    say($('github-msg'), t('settings.saved_account', { login: r.login }), true);
     showRegistry(r.registry);
     loadGithub();
   } catch (err) { say($('github-msg'), err.message); }
@@ -70,14 +70,14 @@ async function loadServers() {
   const servers = await api('/api/servers');
   const box = $('servers');
   box.textContent = '';
-  if (!servers.length) box.textContent = 'Brak serwerów.';
+  if (!servers.length) box.textContent = t('settings.no_servers');
   for (const s of servers) {
     const status = el('small', {}, s.address);
     const info = expiryInfo(s.expires);
-    const expiry = el('small', { class: info.cls, textContent: `token: ${info.text}` });
-    const kind = el('select', { title: 'Rodzaj serwera' },
-      el('option', { value: 'testowa', textContent: 'Testowy' }),
-      el('option', { value: 'produkcja', textContent: 'Produkcyjny' }));
+    const expiry = el('small', { class: info.cls, textContent: t('settings.token_info', { info: info.text }) });
+    const kind = el('select', { title: t('settings.server_kind') },
+      el('option', { value: 'testowa', textContent: t('kind.testowa') }),
+      el('option', { value: 'produkcja', textContent: t('kind.produkcja') }));
     kind.className = 'date';
     kind.value = s.kind;
     kind.addEventListener('change', async () => {
@@ -91,17 +91,17 @@ async function loadServers() {
         })),
       el('span', { class: 'actions' },
         el('button', {
-          class: 'secondary', textContent: 'Sprawdź',
+          class: 'secondary', textContent: t('common.check'),
           onclick: async () => {
-            status.textContent = `${s.address} - sprawdzam...`;
-            try { const r = await api(`/api/servers/${s.id}/check`, { method: 'POST' }); status.textContent = `${s.address} - OK (${r.username})`; }
+            status.textContent = t('settings.checking', { address: s.address });
+            try { const r = await api(`/api/servers/${s.id}/check`, { method: 'POST' }); status.textContent = t('settings.check_ok', { address: s.address, user: r.username }); }
             catch (err) { status.textContent = `${s.address} - ${err.message}`; }
           },
         }),
         el('button', {
-          class: 'danger', textContent: 'Usuń',
+          class: 'danger', textContent: t('common.delete'),
           onclick: async () => {
-            if (!confirm(`Usunąć serwer ${s.name}?`)) return;
+            if (!confirm(t('settings.confirm_delete_server', { name: s.name }))) return;
             await api(`/api/servers/${s.id}`, { method: 'DELETE' });
             loadAll();
           },
@@ -124,7 +124,7 @@ $('server-form').addEventListener('submit', async (e) => {
     e.target.reset();
     $('server-form').hidden = true;
     $('add-server').hidden = false;
-    say($('sync-msg'), `Dodano serwer. Token należy do: ${r.username}`, true);
+    say($('sync-msg'), t('settings.server_added', { user: r.username }), true);
     if (r.registry) showRegistry([r.registry]);
     loadAll();
   } catch (err) { say($('server-msg'), err.message); }
@@ -144,10 +144,10 @@ $('cancel-server').addEventListener('click', () => {
 
 // --- Ręczna synchronizacja ghcr.io
 $('sync-registry').addEventListener('click', async () => {
-  $('sync-msg').textContent = 'Synchronizuję...';
+  $('sync-msg').textContent = t('settings.syncing');
   try {
     const r = await api('/api/registry/sync', { method: 'POST', body: JSON.stringify({}) });
-    if (!r.registry.length) $('sync-msg').textContent = 'Brak serwerów do synchronizacji.';
+    if (!r.registry.length) $('sync-msg').textContent = t('settings.sync_none');
     else showRegistry(r.registry);
   } catch (err) { $('sync-msg').textContent = err.message; }
 });

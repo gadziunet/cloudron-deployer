@@ -1,5 +1,5 @@
 import express from 'express';
-import { UserError } from './integrations.js';
+import { sendError } from './integrations.js';
 
 export function deploymentsRouter({ db, deployer }) {
   const router = express.Router();
@@ -8,12 +8,10 @@ export function deploymentsRouter({ db, deployer }) {
     try {
       const { id } = await deployer.start({
         repo: req.body?.repo, tag: req.body?.tag, server_id: req.body?.server_id, action: req.body?.action,
-      });
+      }, req.t);
       res.status(202).json({ id });
     } catch (e) {
-      if (e instanceof UserError) return res.status(e.status).json({ error: e.message });
-      console.error(e);
-      res.status(500).json({ error: 'Blad serwera' });
+      sendError(req, res, e);
     }
   });
 
@@ -27,7 +25,7 @@ export function deploymentsRouter({ db, deployer }) {
 
   router.get('/deployments/:id', (req, res) => {
     const row = db.prepare('SELECT * FROM deployments WHERE id = ?').get(Number(req.params.id));
-    if (!row) return res.status(404).json({ error: 'Nie ma takiego wdrozenia' });
+    if (!row) return res.status(404).json({ error: req.t('errors.no_such_deployment'), code: 'errors.no_such_deployment' });
     res.json(row);
   });
 

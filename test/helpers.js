@@ -4,7 +4,7 @@ export const TEST_URL = 'https://deployer.example.com';
 export function testConfig(dataDir, extra = {}) {
   return {
     port: 0, dataDir, appSecret: 'test-secret-1234567890', publicUrl: TEST_URL,
-    sessionMinutes: 5, secureCookie: false,
+    sessionMinutes: 5, secureCookie: false, defaultLanguage: 'pl',
     oidc: { allowedEmails: [], allowedGroups: [] },
     ...extra,
   };

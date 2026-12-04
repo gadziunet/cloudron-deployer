@@ -1,14 +1,13 @@
-const ERRORS = {
-  denied: 'Logowanie zostalo anulowane.',
-  forbidden: 'To konto nie ma dostepu do aplikacji.',
-  provider: 'Nie udalo sie polaczyc z dostawca logowania. Sprobuj ponownie.',
-  state: 'Logowanie wygaslo albo zostalo przerwane. Sprobuj ponownie.',
-};
+import { t, langSelect } from './i18n.js';
 
+const ERRORS = ['denied', 'forbidden', 'provider', 'state'];
 const code = new URLSearchParams(location.search).get('error');
-if (code) document.getElementById('error').textContent = ERRORS[code] || ERRORS.provider;
+if (code) document.getElementById('error').textContent = t(`login.err.${ERRORS.includes(code) ? code : 'provider'}`);
 
+document.getElementById('lang').append(langSelect());
+const button = document.getElementById('login');
+button.textContent = t('login.button', { name: 'OIDC' });
 fetch('/auth/provider')
   .then((r) => r.json())
-  .then(({ name }) => { document.getElementById('login').textContent = `Zaloguj przez ${name}`; })
+  .then(({ name }) => { button.textContent = t('login.button', { name }); })
   .catch(() => {});

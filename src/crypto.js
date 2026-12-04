@@ -4,7 +4,7 @@ import crypto from 'node:crypto';
 // Klucz wynika z APP_SECRET (zmienna środowiskowa kontenera, nie baza).
 export function makeVault(appSecret) {
   if (!appSecret || appSecret.length < 16) {
-    throw new Error('APP_SECRET musi miec co najmniej 16 znakow');
+    throw new Error('APP_SECRET must be at least 16 characters long');
   }
   const key = crypto.scryptSync(appSecret, 'wdrazacz-vault-v1', 32);
 

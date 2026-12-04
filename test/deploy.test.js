@@ -94,7 +94,7 @@ test('nieznany serwer i brak domeny: wdrożenie odrzucone z czytelnym błędem',
   assert.equal(r.status, 404);
   r = await deploy(body);
   assert.equal(r.status, 409);
-  assert.match((await r.json()).error, /domene/);
+  assert.match((await r.json()).error, /domenę/);
   await call('PUT', `/api/repos/przyklad/aplikacja-a/targets/${serverId}`, { app_domain: 'app-dev.example.com' });
 });
 
@@ -143,7 +143,7 @@ test('brak pliku wskazanego w manifeście kończy wdrożenie błędem, CLI nie r
   manifest = JSON.stringify({ id: 'x', icon: 'brak.png' });
   const row = await waitDone((await (await deploy(body)).json()).id);
   assert.equal(row.status, 'failed');
-  assert.match(row.log, /BLAD/);
+  assert.match(row.log, /BŁĄD/);
   assert.equal(cliCalls.length, 0);
 });
 
@@ -175,7 +175,7 @@ test('brak uprawnień do sprawdzenia obrazu (403) nie blokuje wdrożenia', async
   reset(); ghcrStatus = 403;
   const row = await waitDone((await (await deploy(body)).json()).id);
   assert.equal(row.status, 'success');
-  assert.match(row.log, /Nie udalo sie sprawdzic obrazu/);
+  assert.match(row.log, /Nie udało się sprawdzić obrazu/);
 });
 
 test('aplikacji o takiej domenie nie ma na serwerze: wdrożenie zatrzymane', async () => {
@@ -196,7 +196,7 @@ test('blokada: drugie wdrożenie tej samej aplikacji w trakcie pierwszego dostaj
   assert.equal(first.status, 202);
   const second = await deploy(body);
   assert.equal(second.status, 409);
-  assert.match((await second.json()).error, /wlasnie wdrazana/);
+  assert.match((await second.json()).error, /właśnie wdrażana/);
   release();
   const row = await waitDone((await first.json()).id);
   assert.equal(row.status, 'success');
@@ -263,8 +263,8 @@ test('instalacja, gdy aplikacja już istnieje: odmowa przed CLI, podpowiedź o p
   reset();
   const row = await waitDone((await (await deploy({ ...body, action: 'install' })).json()).id);
   assert.equal(row.status, 'failed');
-  assert.match(row.log, /juz istnieje/);
-  assert.match(row.log, /Wdroz/);
+  assert.match(row.log, /już istnieje/);
+  assert.match(row.log, /Wdróż/);
   assert.equal(cliCalls.length, 0);
 });
 
@@ -272,7 +272,7 @@ test('instalacja na domenie, której Cloudron nie ma: błąd z listą dostępnyc
   reset(); appsOnServer = []; cloudronDomains = ['inna.org', 'jeszcze.net'];
   const row = await waitDone((await (await deploy({ ...body, action: 'install' })).json()).id);
   assert.equal(row.status, 'failed');
-  assert.match(row.log, /nie ma domeny pasujacej do app-dev\.example\.com \(dostepne: inna\.org, jeszcze\.net\)/);
+  assert.match(row.log, /nie ma domeny pasującej do app-dev\.example\.com \(dostępne: inna\.org, jeszcze\.net\)/);
   assert.equal(cliCalls.length, 0);
 });
 
@@ -280,7 +280,7 @@ test('instalacja, gdy nie da się odczytać domen: kontynuuje z adnotacją w log
   reset(); appsOnServer = []; cloudronDomains = null;
   const row = await waitDone((await (await deploy({ ...body, action: 'install' })).json()).id);
   assert.equal(row.status, 'success');
-  assert.match(row.log, /Nie udalo sie odczytac domen/);
+  assert.match(row.log, /Nie udało się odczytać domen/);
 });
 
 test('aktualizacja nieistniejącej aplikacji podpowiada przycisk Zainstaluj', async () => {
@@ -296,7 +296,7 @@ test('instalacja wymaga pełnej domeny, a zła operacja jest odrzucona', async (
   await call('PUT', `/api/repos/przyklad/aplikacja-a/targets/${serverId}`, { app_domain: 'app' });
   let r = await deploy({ ...body, action: 'install' });
   assert.equal(r.status, 400);
-  assert.match((await r.json()).error, /pelna domene/);
+  assert.match((await r.json()).error, /pełną domenę/);
   await call('PUT', `/api/repos/przyklad/aplikacja-a/targets/${serverId}`, { app_domain: 'app-dev.example.com' });
   r = await deploy({ ...body, action: 'usun' });
   assert.equal(r.status, 400);

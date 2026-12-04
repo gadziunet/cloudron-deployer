@@ -44,7 +44,7 @@ export function makeAuth(db, config, oidc, log = console) {
   // Middleware: wszystko pod /api wymaga sesji
   function requireSession(req, res, next) {
     const s = sessionFrom(req);
-    if (!s) return res.status(401).json({ error: 'Wymagane logowanie' });
+    if (!s) return res.status(401).json({ error: req.t('errors.login_required'), code: 'errors.login_required' });
     req.user = { id: s.user_id, name: s.name, email: s.email };
     next();
   }
@@ -54,7 +54,7 @@ export function makeAuth(db, config, oidc, log = console) {
   function requireCsrfHeader(req, res, next) {
     if (['GET', 'HEAD', 'OPTIONS'].includes(req.method)) return next();
     if (req.headers['x-requested-with'] !== 'wdrazacz') {
-      return res.status(403).json({ error: 'Niepoprawne zapytanie' });
+      return res.status(403).json({ error: req.t('errors.bad_request'), code: 'errors.bad_request' });
     }
     next();
   }
@@ -70,7 +70,7 @@ export function makeAuth(db, config, oidc, log = console) {
     try {
       start = await oidc.start();
     } catch (e) {
-      log.warn(`OIDC: brak polaczenia z dostawca: ${e.message}`);
+      log.warn(`OIDC: cannot reach the provider: ${e.message}`);
       return res.redirect(302, '/?error=provider');
     }
     db.prepare('DELETE FROM oidc_logins WHERE expires_at < ?').run(Date.now());
@@ -94,12 +94,12 @@ export function makeAuth(db, config, oidc, log = console) {
     try {
       claims = await oidc.finish(config.publicUrl + req.originalUrl, { verifier: pending.verifier, state, nonce: pending.nonce });
     } catch (e) {
-      log.warn(`OIDC: logowanie nieudane: ${e.message}`);
+      log.warn(`OIDC: login failed: ${e.message}`);
       return fail(res, 'provider');
     }
     if (!claims?.sub) return fail(res, 'provider');
     if (!isAllowed(claims, config.oidc || {})) {
-      log.warn(`OIDC: brak dostepu dla ${claims.email || claims.sub}`);
+      log.warn(`OIDC: access denied for ${claims.email || claims.sub}`);
       return fail(res, 'forbidden');
     }
 

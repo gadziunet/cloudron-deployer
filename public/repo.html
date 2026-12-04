@@ -1,9 +1,9 @@
 <!doctype html>
-<html lang="pl">
+<html lang="en">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Cloudron Deployer - repozytorium</title>
+  <title>Cloudron Deployer</title>
   <link rel="stylesheet" href="/app.css">
 </head>
 <body>
@@ -11,32 +11,32 @@
   <main>
     <div id="alerts"></div>
     <div class="card">
-      <h1 id="title">Repozytorium</h1>
+      <h1 id="title" data-i18n="repo.page_title"></h1>
       <div id="error" class="error"></div>
 
-      <label for="tag">Tag</label>
+      <label for="tag" data-i18n="repo.tag"></label>
       <select id="tag"></select>
       <p id="tag-hint" class="hint"></p>
 
-      <label for="server">Gdzie wdrożyć (serwer)</label>
+      <label for="server" data-i18n="repo.server"></label>
       <select id="server"></select>
       <p id="server-hint" class="hint"></p>
 
-      <label for="domain">Domena aplikacji (np. app.example.com)</label>
+      <label for="domain" data-i18n="repo.domain"></label>
       <input id="domain" autocomplete="off" placeholder="app.example.com">
       <p id="domain-hint" class="hint"></p>
 
       <div class="actions">
-        <button id="deploy">Wdróż (aktualizuj)</button>
-        <button id="install" class="secondary">Zainstaluj nową</button>
+        <button id="deploy" data-i18n="repo.deploy"></button>
+        <button id="install" class="secondary" data-i18n="repo.install"></button>
       </div>
-      <p class="hint">„Wdróż” aktualizuje istniejącą aplikację pod tą domeną. „Zainstaluj nową” tworzy ją na serwerze, gdy jeszcze jej tam nie ma (wpisz pełną domenę, np. app.example.com).</p>
+      <p class="hint" data-i18n="repo.help"></p>
     </div>
 
     <div class="card" id="run" hidden>
-      <h1>Przebieg wdrożenia <span id="status" class="badge"></span></h1>
+      <h1><span data-i18n="repo.run_title"></span> <span id="status" class="badge"></span></h1>
       <pre id="log" class="log"></pre>
-      <a href="/history.html">Historia wdrożeń</a>
+      <a href="/history.html" data-i18n="history.title"></a>
     </div>
   </main>
   <script type="module" src="/repo.js"></script>

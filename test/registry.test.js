@@ -138,7 +138,7 @@ test('błąd jednego serwera nie blokuje drugiego i pokazuje odpowiedź Cloudron
 test('Cloudron bez wielu rejestrów (404): czytelny komunikat, nic nie nadpisane', async () => {
   reset(); listStatus = 404;
   const { registry } = await (await call('POST', '/api/registry/sync', {})).json();
-  assert.ok(registry.every((x) => !x.ok && /nie obsluguje wielu rejestrow/.test(x.message)));
+  assert.ok(registry.every((x) => !x.ok && /nie obsługuje wielu rejestrów/.test(x.message)));
   assert.equal(posts().length, 0);
 });
 

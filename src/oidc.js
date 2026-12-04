@@ -9,7 +9,7 @@ export function makeOidc(cfg, log = console) {
     if (!configPromise) {
       const url = new URL(cfg.issuer);
       const options = url.protocol === 'http:' ? { execute: [client.allowInsecureRequests] } : undefined;
-      if (options) log.warn('Dostawca OIDC uzywa http:// - uzywaj tego tylko do testow.');
+      if (options) log.warn('The OIDC provider uses http:// - use this for testing only.');
       configPromise = client.discovery(url, cfg.clientId, cfg.clientSecret, undefined, options)
         .catch((e) => { configPromise = null; throw e; });
     }
@@ -50,7 +50,7 @@ export function makeOidc(cfg, log = console) {
       try {
         info = await client.fetchUserInfo(config, tokens.access_token, claims.sub);
       } catch (e) {
-        log.warn(`Nie udalo sie pobrac userinfo: ${e.message}`);
+        log.warn(`Could not fetch userinfo: ${e.message}`);
       }
       return { ...info, ...claims };
     },

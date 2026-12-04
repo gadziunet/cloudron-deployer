@@ -23,14 +23,14 @@ test('ostrzeżenia tylko dla tokenów z 14 dniami lub mniej, posortowane od najp
   assert.equal(alerts.length, 2);
   assert.equal(alerts[0].name, 'Produkcja');
   assert.equal(alerts[0].expired, true);
-  assert.match(alerts[0].message, /wygasl 2026-11-20/);
+  assert.match(alerts[0].message, /expired on 2026-11-20/);
   assert.equal(alerts[1].kind, 'github');
-  assert.match(alerts[1].message, /za 14 dni/);
+  assert.match(alerts[1].message, /in 14 days/);
 });
 
 test('token wygasający dzisiaj ma osobny komunikat', () => {
   const [a] = buildAlerts({ githubExpires: '2026-11-22', servers: [] }, today);
-  assert.match(a.message, /wygasa dzisiaj/);
+  assert.match(a.message, /expires today/);
   assert.equal(a.expired, false);
 });
 

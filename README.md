@@ -3,6 +3,12 @@
 Aplikacja do wdrazania obrazow Docker na serwery Cloudron. Logowanie przez OIDC.
 Stan: wersja 2.0 w budowie (gałąź `v2`), plan w [PLAN.md](PLAN.md).
 
+## Jezyki
+
+Interfejs, komunikaty bledow i log wdrozenia: angielski, polski, niemiecki. Jezyk wybiera sie
+sam z ustawien przegladarki, mozna go zmienic w menu. Tlumaczenia sa w `public/locales/*.json`
+(nowy jezyk = nowy plik + wpis w `LANGS` w `src/i18n.js` i `public/i18n.js`).
+
 ## Logowanie (OIDC)
 
 Aplikacja nie ma wlasnych hasel. Logujesz sie u dostawcy OIDC (Authentik, Pocket ID, Keycloak,
@@ -68,6 +74,7 @@ Budowanie lokalnie zamiast pobierania: `docker build -t cloudron-deployer .` i w
 | `OIDC_SCOPES` | zakresy (domyslnie `openid profile email`) |
 | `SECURE_COOKIE` | domyslnie `true`, gdy `APP_URL` to https:// |
 | `SESSION_MINUTES` | wygasanie sesji po bezczynnosci (domyslnie 120) |
+| `DEFAULT_LANGUAGE` | jezyk, gdy przegladarka nie podaje obslugiwanego: `en` (domyslnie), `pl`, `de` |
 
 Przejscie z wersji 1.x: przy pierwszym starcie stare konto `admin` i sesje sa usuwane,
 ustawienia, serwery i historia zostaja. `ADMIN_PASSWORD` nie jest juz uzywane.

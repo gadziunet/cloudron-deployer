@@ -1,19 +1,22 @@
 <!doctype html>
-<html lang="pl">
+<html lang="en">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Cloudron Deployer - logowanie</title>
+  <title>Cloudron Deployer</title>
   <link rel="stylesheet" href="/app.css">
 </head>
 <body>
   <main>
     <div class="card">
-      <h1>Cloudron Deployer</h1>
-      <a id="login" class="button" href="/auth/login">Zaloguj</a>
+      <div class="card-head">
+        <h1>Cloudron Deployer</h1>
+        <span id="lang"></span>
+      </div>
+      <a id="login" class="button" href="/auth/login"></a>
       <div id="error" class="error"></div>
     </div>
   </main>
-  <script src="/login.js"></script>
+  <script type="module" src="/login.js"></script>
 </body>
 </html>

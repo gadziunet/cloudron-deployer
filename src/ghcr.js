@@ -41,6 +41,6 @@ export async function listDeployableTags({ fetchFn, github, creds, owner, repo }
     names,
     imageTags: image.tags,
     warning: image.status === 'ok' ? null
-      : 'Nie udalo sie odczytac obrazow z ghcr.io (token potrzebuje uprawnienia read:packages). Pokazuje tylko tagi git.',
+      : 'warnings.ghcr_unreadable',
   };
 }

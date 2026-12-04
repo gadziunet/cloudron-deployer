@@ -10,6 +10,6 @@ export function loadOrCreateSecret(dataDir, log = console) {
   fs.mkdirSync(dataDir, { recursive: true });
   const secret = crypto.randomBytes(32).toString('base64url');
   fs.writeFileSync(file, `${secret}\n`, { mode: 0o600, flag: 'wx' });
-  log.info(`Utworzono klucz szyfrowania w ${file}`);
+  log.info(`Created the encryption key in ${file}`);
   return secret;
 }

@@ -5,22 +5,25 @@ import { spawn } from 'node:child_process';
 import { UserError, cloudronRequest } from './integrations.js';
 import { checkRepoName } from './github.js';
 import { getBearer, listDeployableTags } from './ghcr.js';
+import { translate } from './i18n.js';
+
+const EN = (key, params) => translate('en', key, params);
 
 const TAG_RE = /^[A-Za-z0-9_][A-Za-z0-9._-]{0,127}$/;
 const MAX_LOG = 200_000;
 const CLI_TIMEOUT_MS = 20 * 60_000;
 
 // Uruchamia Cloudron CLI. Wstrzykiwane, żeby testy nie potrzebowały prawdziwego CLI.
-export function defaultRunCli({ args, env, cwd, onData }) {
+export function defaultRunCli({ args, env, cwd, onData, t = EN }) {
   return new Promise((resolve) => {
     const child = spawn('cloudron', args, { env, cwd });
     const timer = setTimeout(() => {
-      onData('\n[przekroczono limit czasu 20 minut, przerywam]\n');
+      onData(`\n${t('log.timeout')}\n`);
       child.kill('SIGKILL');
     }, CLI_TIMEOUT_MS);
     child.stdout.on('data', (d) => onData(d.toString()));
     child.stderr.on('data', (d) => onData(d.toString()));
-    child.on('error', (e) => { clearTimeout(timer); onData(`Nie mozna uruchomic Cloudron CLI: ${e.message}\n`); resolve(127); });
+    child.on('error', (e) => { clearTimeout(timer); onData(`${t('log.cli_start_failed', { message: e.message })}\n`); resolve(127); });
     child.on('close', (code) => { clearTimeout(timer); resolve(code ?? 1); });
   });
 }
@@ -55,8 +58,8 @@ export async function imageExists(fetchFn, creds, owner, repo, tag) {
 // Znajduje aplikację o danej domenie (fqdn) na serwerze Cloudron
 export async function findCloudronApp(fetchFn, address, token, domain) {
   const res = await cloudronRequest(fetchFn, address, token, '/api/v1/apps');
-  if (res.status === 401 || res.status === 403) throw new UserError('Cloudron odrzucil token API (wygasl?). Zmien go w ustawieniach.');
-  if (!res.ok) throw new UserError(`Cloudron zwrocil blad ${res.status}`);
+  if (res.status === 401 || res.status === 403) throw new UserError('errors.cloudron_token_rejected');
+  if (!res.ok) throw new UserError('errors.cloudron_status', 400, { status: res.status });
   const { apps = [] } = await res.json();
   const app = apps.find((a) => String(a.fqdn).toLowerCase() === domain.toLowerCase());
   return app ? { id: app.id, fqdn: app.fqdn } : null;
@@ -77,7 +80,7 @@ export async function listCloudronDomains(fetchFn, address, token) {
 function safeRelPath(p) {
   const n = path.posix.normalize(String(p));
   if (!n || n === '.' || n.startsWith('/') || n.startsWith('..') || n.includes('\0')) {
-    throw new UserError(`Niebezpieczna sciezka w manifescie: ${p}`);
+    throw new UserError('errors.unsafe_path', 400, { path: p });
   }
   return n;
 }
@@ -103,7 +106,7 @@ export function makeDeployer({ db, vault, github, fetchFn, getGithub, runCli = d
   function stamp() { return new Date().toISOString().slice(11, 19); }
 
   async function run(id, ctx) {
-    const { repo, tag, server, serverToken, domain, gh, action } = ctx;
+    const { repo, tag, server, serverToken, domain, gh, action, t } = ctx;
     const installing = action === 'install';
     const [owner, name] = repo.split('/');
     const image = `ghcr.io/${owner}/${name}`.toLowerCase();
@@ -121,32 +124,31 @@ export function makeDeployer({ db, vault, github, fetchFn, getGithub, runCli = d
       buffer += mask(text);
       if (!timer) timer = setTimeout(flush, 400);
     };
-    const log = (line) => append(`[${stamp()}] ${line}\n`);
+    const log = (key, params) => append(`[${stamp()}] ${t(key, params)}\n`);
 
     let status = 'failed';
     try {
-      log(`${installing ? 'Instalacja' : 'Wdrazanie'} ${repo}:${tag} -> serwer ${server.name} (${server.kind}), ${domain}`);
+      log(installing ? 'log.start_install' : 'log.start_update', { repo, tag, server: server.name, kind: t(`kind_full.${server.kind}`), domain });
 
       const exists = await imageExists(fetchFn, gh, owner, name, tag);
-      if (exists === 'no') throw new UserError(`Obraz ${image}:${tag} nie istnieje w ghcr.io`);
-      log(exists === 'yes'
-        ? `Obraz ${image}:${tag} istnieje w ghcr.io`
-        : 'Nie udalo sie sprawdzic obrazu w ghcr.io (brak uprawnien read:packages?). Kontynuuje.');
+      if (exists === 'no') throw new UserError('errors.image_missing', 400, { image, tag });
+      if (exists === 'yes') log('log.image_ok', { image, tag });
+      else log('log.image_unknown');
 
       const app = await findCloudronApp(fetchFn, server.address, serverToken, domain);
       if (installing) {
-        if (app) throw new UserError(`Na serwerze ${server.address} aplikacja o domenie ${domain} juz istnieje. Uzyj przycisku Wdroz, zeby ja zaktualizowac.`);
+        if (app) throw new UserError('errors.app_exists', 400, { server: server.address, domain });
         const domains = await listCloudronDomains(fetchFn, server.address, serverToken);
         if (domains === null) {
-          log('Nie udalo sie odczytac domen z Cloudrona, kontynuuje bez tego sprawdzenia.');
+          log('log.domains_unknown');
         } else if (!domains.some((d) => domain === d || domain.endsWith(`.${d}`))) {
-          throw new UserError(`Serwer ${server.address} nie ma domeny pasujacej do ${domain} (dostepne: ${domains.join(', ') || 'brak'})`);
+          throw new UserError('errors.no_matching_domain', 400, { server: server.address, domain, domains: domains.join(', ') || t('common.none') });
         } else {
-          log(`Domena ${domain} jest dostepna na serwerze, aplikacji jeszcze nie ma. Zainstaluje nowa.`);
+          log('log.domain_free', { domain });
         }
       } else {
-        if (!app) throw new UserError(`Na serwerze ${server.address} nie ma aplikacji o domenie ${domain}. Uzyj przycisku Zainstaluj, zeby ja utworzyc.`);
-        log(`Aplikacja na serwerze: ${app.fqdn} (${app.id})`);
+        if (!app) throw new UserError('errors.app_missing', 400, { server: server.address, domain });
+        log('log.app_found', { fqdn: app.fqdn, id: app.id });
       }
 
       workDir = fs.mkdtempSync(path.join(os.tmpdir(), 'wdr-deploy-'));
@@ -163,24 +165,24 @@ export function makeDeployer({ db, vault, github, fetchFn, getGithub, runCli = d
           if (!(e instanceof UserError) || e.status !== 404) throw e;
         }
       }
-      if (manifestText === null) throw new UserError('Nie znaleziono CloudronManifest.json w repozytorium');
+      if (manifestText === null) throw new UserError('errors.manifest_missing');
       if (manifestRef === '') {
-        log(`UWAGA: brak tagu git dla wersji ${tag}. Uzywam CloudronManifest.json z domyslnej galezi, sprawdz czy pasuje do obrazu.`);
+        log('log.manifest_default_branch', { tag });
       }
       let manifest;
-      try { manifest = JSON.parse(manifestText); } catch { throw new UserError('CloudronManifest.json w repozytorium nie jest poprawnym JSON'); }
+      try { manifest = JSON.parse(manifestText); } catch { throw new UserError('errors.manifest_invalid'); }
       fs.writeFileSync(path.join(workDir, 'CloudronManifest.json'), manifestText);
-      log(`Pobrano CloudronManifest.json (${manifestRef === '' ? 'domyslna galaz' : `ref ${manifestRef}`})`);
+      log('log.manifest_loaded', { ref: manifestRef === '' ? t('log.default_branch') : t('log.ref', { ref: manifestRef }) });
 
       for (const rel of referencedFiles(manifest)) {
         const text = await github.getFileAtTag(owner, name, rel, manifestRef);
         const target = path.join(workDir, rel);
         fs.mkdirSync(path.dirname(target), { recursive: true });
         fs.writeFileSync(target, text);
-        log(`Pobrano plik z manifestu: ${rel}`);
+        log('log.file_loaded', { file: rel });
       }
 
-      log(`Uruchamiam: cloudron ${installing ? 'install' : 'update'}`);
+      log('log.running', { command: installing ? 'install' : 'update' });
       const cliArgs = installing
         ? ['--server', server.address, '--wait-timeout', '15m', 'install', '--location', domain, '--image', `${image}:${tag}`]
         : ['--server', server.address, '--wait-timeout', '15m', 'update', '--app', app.id, '--image', `${image}:${tag}`];
@@ -190,13 +192,14 @@ export function makeDeployer({ db, vault, github, fetchFn, getGithub, runCli = d
         env: { PATH: process.env.PATH, HOME: workDir, CLOUDRON_CLI_AUTH_TOKEN: serverToken, NO_COLOR: '1' },
         cwd: workDir,
         onData: append,
+        t,
       });
-      if (code !== 0) throw new UserError(`Cloudron CLI zakonczylo sie kodem ${code}`);
-      log(installing ? 'Gotowe: aplikacja zainstalowana.' : 'Gotowe: aplikacja zaktualizowana.');
+      if (code !== 0) throw new UserError('errors.cli_exit', 400, { code });
+      log(installing ? 'log.done_install' : 'log.done_update');
       status = 'success';
     } catch (e) {
-      if (e instanceof UserError) log(`BLAD: ${e.message}`);
-      else { console.error(e); log('BLAD: nieoczekiwany blad aplikacji'); }
+      if (e instanceof UserError) log('log.error', { message: t(e.message, e.params) });
+      else { console.error(e); log('log.unexpected'); }
     } finally {
       flush();
       db.prepare("UPDATE deployments SET status = ?, finished_at = datetime('now') WHERE id = ?").run(status, id);
@@ -205,30 +208,30 @@ export function makeDeployer({ db, vault, github, fetchFn, getGithub, runCli = d
   }
 
   // Kontrole przed startem (błędy wracają od razu), potem wdrożenie działa w tle.
-  async function start({ repo, tag, server_id: serverId, action = 'update' }) {
-    if (!['update', 'install'].includes(action)) throw new UserError('Nieznana operacja (update lub install)');
+  async function start({ repo, tag, server_id: serverId, action = 'update' }, t = EN) {
+    if (!['update', 'install'].includes(action)) throw new UserError('errors.unknown_action');
     const parts = String(repo || '').split('/');
-    if (parts.length !== 2) throw new UserError('Niepoprawna nazwa repozytorium');
+    if (parts.length !== 2) throw new UserError('errors.bad_repo');
     checkRepoName(parts[0], parts[1]);
-    if (!TAG_RE.test(String(tag || ''))) throw new UserError('Niepoprawny tag');
+    if (!TAG_RE.test(String(tag || ''))) throw new UserError('errors.bad_tag');
 
     const server = db.prepare('SELECT id, name, address, token_enc, kind FROM servers WHERE id = ?').get(Number(serverId));
-    if (!server) throw new UserError('Nie ma takiego serwera (wybierz serwer)', 404);
+    if (!server) throw new UserError('errors.no_such_server_choose', 404);
     const target = db.prepare('SELECT app_domain FROM server_targets WHERE repo = ? AND server_id = ?').get(repo, server.id);
-    if (!target) throw new UserError('Najpierw wpisz domene aplikacji dla tego serwera', 409);
+    if (!target) throw new UserError('errors.domain_first', 409);
     if (action === 'install' && !target.app_domain.includes('.')) {
-      throw new UserError('Do instalacji wpisz pelna domene (np. app.example.com)');
+      throw new UserError('errors.full_domain');
     }
     const gh = getGithub();
-    if (!gh.token) throw new UserError('Najpierw dodaj token GitHub w ustawieniach', 409);
+    if (!gh.token) throw new UserError('errors.github_token_first', 409);
 
     const { names } = await listDeployableTags({ fetchFn, github, creds: gh, owner: parts[0], repo: parts[1] });
-    if (!names.includes(tag)) throw new UserError('Taki tag nie istnieje (ani jako obraz w ghcr.io, ani jako tag git)', 404);
+    if (!names.includes(tag)) throw new UserError('errors.tag_missing', 404);
 
     // od tego miejsca bez await: kontrola blokady i zapis sa atomowe
     const busy = db.prepare("SELECT id FROM deployments WHERE status = 'running' AND server_name = ? AND app_domain = ?")
       .get(server.name, target.app_domain);
-    if (busy) throw new UserError(`Ta aplikacja jest wlasnie wdrazana (wdrozenie nr ${busy.id})`, 409);
+    if (busy) throw new UserError('errors.busy', 409, { id: busy.id });
 
     const info = db.prepare(
       "INSERT INTO deployments(repo, tag, environment, server_name, app_domain, status, action) VALUES (?, ?, ?, ?, ?, 'running', ?)"
@@ -241,6 +244,7 @@ export function makeDeployer({ db, vault, github, fetchFn, getGithub, runCli = d
       domain: target.app_domain,
       gh,
       action,
+      t,
     });
     return { id, done };
   }

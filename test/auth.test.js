@@ -142,7 +142,7 @@ test('wylogowanie niszczy sesje', async () => {
 
 test('strona glowna bez sesji pokazuje logowanie, a /auth/provider nazwe dostawcy', async () => {
   const html = await (await fetch(`${main.base}/`)).text();
-  assert.match(html, /logowanie/);
+  assert.match(html, /\/auth\/login/);
   assert.deepEqual(await (await fetch(`${main.base}/auth/provider`)).json(), { name: 'Testowy IdP' });
 });
 

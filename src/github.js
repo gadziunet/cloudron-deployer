@@ -5,7 +5,7 @@ const NAME = /^[A-Za-z0-9._-]{1,100}$/;
 
 export function checkRepoName(owner, repo) {
   if (!NAME.test(owner) || !NAME.test(repo) || ['.', '..'].includes(owner) || ['.', '..'].includes(repo)) {
-    throw new UserError('Niepoprawna nazwa repozytorium');
+    throw new UserError('errors.bad_repo');
   }
 }
 
@@ -15,7 +15,7 @@ export function makeGithub({ fetchFn, getToken }) {
 
   async function get(path, { raw = false } = {}) {
     const token = getToken();
-    if (!token) throw new UserError('Najpierw dodaj token GitHub w ustawieniach', 409);
+    if (!token) throw new UserError('errors.github_token_first', 409);
     if (!raw) {
       const hit = cache.get(path);
       if (hit && Date.now() - hit.at < TTL_MS) return hit.data;
@@ -32,12 +32,12 @@ export function makeGithub({ fetchFn, getToken }) {
         signal: AbortSignal.timeout(15_000),
       });
     } catch {
-      throw new UserError('Nie mozna polaczyc sie z GitHub', 502);
+      throw new UserError('errors.github_unreachable', 502);
     }
-    if (res.status === 401) throw new UserError('GitHub odrzucil token (wygasl?). Zmien go w ustawieniach.', 409);
-    if (res.status === 404) throw new UserError('Nie znaleziono w GitHub (repozytorium, plik lub brak uprawnien tokenu)', 404);
-    if (res.status === 403 || res.status === 429) throw new UserError('GitHub ogranicza zapytania lub brak uprawnien. Sprobuj za chwile.', 502);
-    if (!res.ok) throw new UserError(`GitHub zwrocil blad ${res.status}`, 502);
+    if (res.status === 401) throw new UserError('errors.github_token_expired', 409);
+    if (res.status === 404) throw new UserError('errors.github_not_found', 404);
+    if (res.status === 403 || res.status === 429) throw new UserError('errors.github_limited', 502);
+    if (!res.ok) throw new UserError('errors.github_status', 502, { status: res.status });
     if (raw) return res.text();
     const data = await res.json();
     cache.set(path, { at: Date.now(), data });

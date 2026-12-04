@@ -1,9 +1,9 @@
 <!doctype html>
-<html lang="pl">
+<html lang="en">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Cloudron Deployer - ustawienia</title>
+  <title>Cloudron Deployer</title>
   <link rel="stylesheet" href="/app.css">
 </head>
 <body>
@@ -11,47 +11,47 @@
   <main>
     <section class="card">
       <h1>GitHub</h1>
-      <div id="github-status">Ładowanie...</div>
+      <div id="github-status" data-i18n="common.loading"></div>
       <form id="github-form">
-        <label for="github-token">Token GitHub</label>
+        <label for="github-token" data-i18n="settings.github_token"></label>
         <input id="github-token" type="password" autocomplete="off" required>
-        <label for="github-username">Nazwa użytkownika GitHub dla ghcr.io (opcjonalnie)</label>
-        <input id="github-username" autocomplete="off" placeholder="domyślnie konto tokenu">
-        <p class="hint">Token z uprawnieniem read:packages trafia automatycznie do rejestru ghcr.io na wszystkich serwerach Cloudron.</p>
-        <label for="github-expires">Ważny do (opcjonalnie)</label>
+        <label for="github-username" data-i18n="settings.github_user"></label>
+        <input id="github-username" autocomplete="off" data-i18n-placeholder="settings.github_user_ph">
+        <p class="hint" data-i18n="settings.github_registry_hint"></p>
+        <label for="github-expires" data-i18n="settings.expires_optional"></label>
         <input id="github-expires" type="date">
-        <p class="hint">Uprawnienia: odczyt repozytoriów (Contents, Metadata) i pakietów (read:packages).</p>
-        <button type="submit">Zapisz token</button>
+        <p class="hint" data-i18n="settings.github_scopes"></p>
+        <button type="submit" data-i18n="settings.save_token"></button>
         <div id="github-msg" class="error"></div>
       </form>
     </section>
 
     <section class="card">
-      <h1>Serwery Cloudron</h1>
-      <div id="servers">Ładowanie...</div>
+      <h1 data-i18n="settings.servers"></h1>
+      <div id="servers" data-i18n="common.loading"></div>
       <div class="actions">
-        <button id="add-server" type="button">+ Dodaj serwer</button>
-        <button id="sync-registry" type="button" class="secondary">Zsynchronizuj ghcr.io</button>
+        <button id="add-server" type="button" data-i18n="settings.add_server"></button>
+        <button id="sync-registry" type="button" class="secondary" data-i18n="settings.sync"></button>
       </div>
       <div id="sync-msg" class="hint"></div>
       <form id="server-form" class="inline-form" hidden>
-        <label for="server-name">Nazwa (np. Test, Produkcja)</label>
+        <label for="server-name" data-i18n="settings.server_name"></label>
         <input id="server-name" required maxlength="60">
-        <label for="server-kind">Rodzaj serwera</label>
+        <label for="server-kind" data-i18n="settings.server_kind"></label>
         <select id="server-kind">
-          <option value="testowa">Testowy</option>
-          <option value="produkcja">Produkcyjny</option>
+          <option value="testowa" data-i18n="kind.testowa"></option>
+          <option value="produkcja" data-i18n="kind.produkcja"></option>
         </select>
-        <label for="server-address">Adres panelu (np. my.example.com)</label>
+        <label for="server-address" data-i18n="settings.server_address"></label>
         <input id="server-address" required>
-        <label for="server-token">Token API Cloudrona</label>
+        <label for="server-token" data-i18n="settings.server_token"></label>
         <input id="server-token" type="password" autocomplete="off" required>
-        <label for="server-expires">Token ważny do (opcjonalnie)</label>
+        <label for="server-expires" data-i18n="settings.server_expires"></label>
         <input id="server-expires" type="date">
-        <p class="hint">Token wygenerujesz w Cloudronie: Settings → System → API (token z odczytem i zapisem).</p>
+        <p class="hint" data-i18n="settings.server_token_hint"></p>
         <div class="actions">
-          <button type="submit">Zapisz serwer</button>
-          <button type="button" id="cancel-server" class="secondary">Anuluj</button>
+          <button type="submit" data-i18n="settings.save_server"></button>
+          <button type="button" id="cancel-server" class="secondary" data-i18n="common.cancel"></button>
         </div>
         <div id="server-msg" class="error"></div>
       </form>

@@ -71,3 +71,9 @@ form.inline-form { margin-top:16px; padding-top:4px; border-top:1px solid var(--
   .row .actions { width:100%; }
   .row .actions button { flex:1 1 0; }
 }
+select.lang { width:auto; min-height:40px; padding:6px 10px; }
+.card-head { display:flex; align-items:center; justify-content:space-between; gap:12px; }
+.card-head h1 { margin:0; }
+@media (max-width: 640px) {
+  header .nav select.lang { width:100%; min-height:48px; }
+}

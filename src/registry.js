@@ -1,4 +1,7 @@
-import { cloudronRequest, serverMessage, UserError } from './integrations.js';
+import { cloudronRequest, serverMessage, UserError, errorText } from './integrations.js';
+import { translate } from './i18n.js';
+
+const EN = (key, params) => translate('en', key, params);
 
 const GHCR = 'ghcr.io';
 const GITHUB_USER = /^[A-Za-z0-9](?:[A-Za-z0-9-]{0,38})$/;
@@ -6,7 +9,7 @@ const GITHUB_USER = /^[A-Za-z0-9](?:[A-Za-z0-9-]{0,38})$/;
 export function parseGithubUsername(input) {
   if (input === undefined || input === null || String(input).trim() === '') return null;
   const v = String(input).trim();
-  if (!GITHUB_USER.test(v)) throw new UserError('Niepoprawna nazwa uzytkownika GitHub');
+  if (!GITHUB_USER.test(v)) throw new UserError('errors.bad_github_user');
   return v;
 }
 
@@ -23,15 +26,15 @@ async function describe(res) {
 export async function syncGhcr(fetchFn, { address, token }, { username, password }) {
   const listRes = await cloudronRequest(fetchFn, address, token, '/api/v1/docker/registries');
   if (listRes.status === 404) {
-    throw new UserError('Ten Cloudron nie obsluguje wielu rejestrow Docker (brak /docker/registries). Dodaj ghcr.io recznie.');
+    throw new UserError('errors.no_multi_registry');
   }
-  if (!listRes.ok) throw new UserError(`Lista rejestrow: ${await describe(listRes)}`);
+  if (!listRes.ok) throw new UserError('errors.registry_list', 400, { detail: await describe(listRes) });
 
   const data = await listRes.json().catch(() => []);
   const list = Array.isArray(data) ? data : (data.registries || data.dockerRegistries || []);
   const existing = list.find((r) => serverOf(r) === GHCR);
   if (existing && (existing.id === undefined || existing.id === null)) {
-    throw new UserError('Cloudron zwrocil wpis ghcr.io bez identyfikatora, nie mozna go zaktualizowac');
+    throw new UserError('errors.registry_no_id');
   }
   const path = existing
     ? `/api/v1/docker/registries/${encodeURIComponent(existing.id)}`
@@ -50,7 +53,7 @@ export async function syncGhcr(fetchFn, { address, token }, { username, password
     lastError = await describe(res);
     if (res.status !== 400) break;
   }
-  throw new UserError(`Cloudron odrzucil dane rejestru (${lastError})`);
+  throw new UserError('errors.registry_rejected', 400, { detail: lastError });
 }
 
 export function makeRegistrySync({ db, vault, fetchFn }) {
@@ -66,22 +69,22 @@ export function makeRegistrySync({ db, vault, fetchFn }) {
     return { username, password };
   }
 
-  async function syncServer(server) {
+  async function syncServer(server, t = EN) {
     const creds = credentials();
-    if (!creds) return { server: server.name, ok: false, message: 'Brak tokenu GitHub w ustawieniach' };
+    if (!creds) return { server: server.name, ok: false, message: t('errors.no_github_token') };
     try {
       const { action } = await syncGhcr(fetchFn, { address: server.address, token: vault.decrypt(server.token_enc) }, creds);
       return { server: server.name, ok: true, action };
     } catch (e) {
       if (!(e instanceof UserError)) console.error(e);
-      return { server: server.name, ok: false, message: e instanceof UserError ? e.message : 'Nieoczekiwany blad' };
+      return { server: server.name, ok: false, message: errorText(t, e) };
     }
   }
 
-  async function syncAll() {
+  async function syncAll(t = EN) {
     const servers = db.prepare('SELECT id, name, address, token_enc FROM servers ORDER BY name').all();
     const results = [];
-    for (const s of servers) results.push(await syncServer(s));
+    for (const s of servers) results.push(await syncServer(s, t));
     return results;
   }
 

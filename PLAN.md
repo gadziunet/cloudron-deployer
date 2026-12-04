@@ -30,7 +30,7 @@ Po wydaniu: powiadomienia Pushover, powrót do poprzedniego tagu.
 
 - [x] Etap 1
 - [x] Etap 2
-- [ ] Etap 3
+- [x] Etap 3
 - [ ] Etap 4
 - [ ] Etap 5
 - [ ] Etap 6

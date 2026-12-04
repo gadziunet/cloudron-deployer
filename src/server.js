@@ -6,8 +6,8 @@ const config = loadConfig();
 if (!config.appSecret) config.appSecret = loadOrCreateSecret(config.dataDir);
 const missing = missingConfig(config);
 if (missing.length) {
-  console.error(`Brak ustawien: ${missing.join(', ')}`);
+  console.error(`Missing settings: ${missing.join(', ')}`);
   process.exit(1);
 }
 const { app } = createApp(config);
-app.listen(config.port, () => console.log(`Cloudron Deployer nasluchuje na porcie ${config.port}`));
+app.listen(config.port, () => console.log(`Cloudron Deployer listening on port ${config.port}`));
