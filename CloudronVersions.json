@@ -1,0 +1,55 @@
+{
+    "stable": true,
+    "versions": {
+        "2.0.0-1": {
+            "manifest": {
+                "manifestVersion": 2,
+                "id": "pl.gadziunet.cloudrondeployer",
+                "title": "Cloudron Deployer",
+                "tagline": "Deploy your own app images to Cloudron servers",
+                "version": "2.0.0-1",
+                "minBoxVersion": "9.1.0",
+                "description": "Cloudron Deployer deploys Docker images of your own apps to one or more Cloudron servers.\n\n### Features\n\n* Login with Cloudron (OIDC) - no extra passwords\n* List of your repositories with their tags and container images\n* Deploy (`cloudron update`) or install (`cloudron install`) a chosen tag on a chosen server\n* Several Cloudron servers, each marked as test or production (production asks for confirmation)\n* Live deploy log and deploy history\n* Registry credentials synced to your Cloudron servers automatically\n* Expiry warnings for API tokens\n\nEvery app you deploy needs a `CloudronManifest.json` in its repository.\n\nUseful when your CI cannot reach your Cloudron servers (for example a server in another VLAN):\nCI only builds and pushes the image, deploys are done from here.\n",
+                "changelog": "* Login with OIDC (Cloudron login when installed on Cloudron), password login removed\n* Cloudron community package\n",
+                "postInstallMessage": "Log in with your Cloudron account. Everyone who has access to this app has full access,\nso limit access in the app's **Access Control** settings.\n\nNext steps in **Settings**:\n\n1. Add a GitHub token (`repo` and `read:packages` scopes).\n2. Add your Cloudron servers with an API token (Cloudron: Settings, API Access).\n",
+                "icon": "file://logo.png",
+                "iconUrl": "https://raw.githubusercontent.com/gadziunet/cloudron-deployer/main/logo.png",
+                "website": "https://github.com/gadziunet/cloudron-deployer",
+                "packagerName": "Gadziunet",
+                "packagerUrl": "https://github.com/gadziunet",
+                "upstreamLicense": {
+                    "name": "AGPL-3.0",
+                    "url": "https://github.com/gadziunet/cloudron-deployer/blob/main/LICENSE"
+                },
+                "tags": [
+                    "devops",
+                    "developer"
+                ],
+                "mediaLinks": [
+                    "https://raw.githubusercontent.com/gadziunet/cloudron-deployer/main/docs/screenshots/repositories.png",
+                    "https://raw.githubusercontent.com/gadziunet/cloudron-deployer/main/docs/screenshots/deploy.png",
+                    "https://raw.githubusercontent.com/gadziunet/cloudron-deployer/main/docs/screenshots/settings.png"
+                ],
+                "httpPort": 3000,
+                "healthCheckPath": "/healthz",
+                "memoryLimit": 536870912,
+                "addons": {
+                    "localstorage": {
+                        "sqlite": {
+                            "paths": [
+                                "/app/data/wdrazacz.db"
+                            ]
+                        }
+                    },
+                    "oidc": {
+                        "loginRedirectUri": "/auth/callback"
+                    }
+                },
+                "dockerImage": "ghcr.io/gadziunet/cloudron-deployer:2.0.0-1"
+            },
+            "creationDate": "Fri, 04 Dec 2026 20:16:48 GMT",
+            "ts": "Fri, 04 Dec 2026 20:16:48 GMT",
+            "publishState": "testing"
+        }
+    }
+}
