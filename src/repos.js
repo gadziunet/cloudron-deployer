@@ -1,43 +1,107 @@
 import express from 'express';
 import { UserError, normalizeAddress, wrap } from './integrations.js';
-import { checkRepoName } from './github.js';
+import { checkRepoPath } from './git.js';
+import { normalizeImage } from './registry-client.js';
+import { defaultImage } from './registry.js';
 import { sortTags, latestTag } from './tags.js';
-import { listDeployableTags } from './ghcr.js';
+import { listDeployableTags } from './deployable.js';
 
-export function reposRouter({ db, github, fetchFn, getGithub }) {
+export function reposRouter({ db, accounts, registries }) {
   const router = express.Router();
 
+  // Konto i ścieżka repozytorium z zapytania (?account=1&repo=właściciel/nazwa albo z body)
+  function pick(src) {
+    const account = accounts.get(src?.account ?? src?.account_id);
+    const repo = checkRepoPath(src?.repo, accounts.maxDepth(account));
+    return { account, repo };
+  }
+
+  // Repozytoria ze wszystkich kont. Błąd jednego konta nie blokuje reszty.
   router.get('/repos', wrap(async (req, res) => {
-    res.json(await github.listRepos());
+    const list = accounts.list();
+    if (!list.length) throw new UserError('errors.no_git_accounts', 409);
+    const repos = [];
+    const errors = [];
+    await Promise.all(list.map(async (a) => {
+      try {
+        const { git } = accounts.client(a.id);
+        for (const r of await git.listRepos()) {
+          repos.push({ ...r, account_id: a.id, account_name: a.name, provider: a.provider });
+        }
+      } catch (e) {
+        if (!(e instanceof UserError)) console.error(e);
+        errors.push({ account_id: a.id, account_name: a.name, error: e instanceof UserError ? req.t(e.message, e.params) : req.t('errors.unexpected') });
+      }
+    }));
+    repos.sort((x, y) => String(y.pushed_at || '').localeCompare(String(x.pushed_at || '')));
+    res.json({ repos, errors });
   }));
 
-  router.get('/repos/:owner/:repo/tags', wrap(async (req, res) => {
-    const { owner, repo } = req.params;
-    checkRepoName(owner, repo);
-    const { names, imageTags, warning } = await listDeployableTags({ fetchFn, github, creds: getGithub(), owner, repo });
+  function imageInfo(account, repo) {
+    const target = registries.forRepo(account.id, repo);
+    return {
+      registry_id: target.registry?.id ?? null,
+      registry_name: target.registry?.name ?? null,
+      host: target.registry?.host ?? null,
+      image: target.image,
+      default_image: defaultImage(repo),
+      full: target.full,
+      custom: target.custom,
+    };
+  }
+
+  // Szczegóły repozytorium: konto, obraz, zapamiętane domeny ({ "<id serwera>": "domena" })
+  router.get('/repo', wrap(async (req, res) => {
+    const { account, repo } = pick(req.query);
+    const targets = {};
+    for (const r of db.prepare('SELECT server_id, app_domain FROM server_targets WHERE account_id = ? AND repo = ?').all(account.id, repo)) {
+      targets[r.server_id] = r.app_domain;
+    }
+    res.json({
+      account: { id: account.id, name: account.name, provider: account.provider, url: account.url },
+      repo,
+      image: imageInfo(account, repo),
+      targets,
+    });
+  }));
+
+  router.get('/repo/tags', wrap(async (req, res) => {
+    const { account, repo } = pick(req.query);
+    const { git } = accounts.client(account.id);
+    const target = registries.forRepo(account.id, repo);
+    const { names, imageTags, warning } = await listDeployableTags({ git, repo, target, registries });
     const tags = sortTags(names).map((t) => ({ ...t, image: imageTags.includes(t.name) }));
-    res.json({ latest: latestTag(tags), tags, warning: warning ? req.t(warning) : null });
+    res.json({ latest: latestTag(tags), tags, warning: warning ? req.t(warning.key, warning.params) : null });
   }));
 
-  // Zapamiętane domeny aplikacji dla repozytorium: { "<id serwera>": "domena" }
-  router.get('/repos/:owner/:repo/targets', wrap(async (req, res) => {
-    const { owner, repo } = req.params;
-    checkRepoName(owner, repo);
-    const rows = db.prepare('SELECT server_id, app_domain FROM server_targets WHERE repo = ?').all(`${owner}/${repo}`);
-    const out = {};
-    for (const r of rows) out[r.server_id] = r.app_domain;
-    res.json(out);
+  // Rejestr i obraz dla repozytorium (puste = domyślne)
+  router.put('/repo/image', wrap(async (req, res) => {
+    const { account, repo } = pick(req.body);
+    const body = req.body || {};
+    let registryId = null;
+    if (body.registry_id !== null && body.registry_id !== undefined && body.registry_id !== '') {
+      registryId = registries.get(body.registry_id).id;
+    }
+    let image = null;
+    if (body.image !== undefined && body.image !== null && String(body.image).trim() !== '') {
+      image = normalizeImage(body.image);
+      if (!image) throw new UserError('errors.bad_image');
+      if (image === defaultImage(repo)) image = null;
+    }
+    db.prepare(`INSERT INTO repo_settings(account_id, repo, registry_id, image) VALUES (?, ?, ?, ?)
+      ON CONFLICT(account_id, repo) DO UPDATE SET registry_id = excluded.registry_id, image = excluded.image`)
+      .run(account.id, repo, registryId, image);
+    res.json(imageInfo(account, repo));
   }));
 
-  router.put('/repos/:owner/:repo/targets/:serverId', wrap(async (req, res) => {
-    const { owner, repo } = req.params;
-    checkRepoName(owner, repo);
+  router.put('/repo/targets/:serverId', wrap(async (req, res) => {
+    const { account, repo } = pick(req.body);
     const serverId = Number(req.params.serverId);
     if (!db.prepare('SELECT 1 FROM servers WHERE id = ?').get(serverId)) throw new UserError('errors.no_such_server', 404);
     const domain = normalizeAddress(req.body?.app_domain);
-    db.prepare(
-      'INSERT INTO server_targets(repo, server_id, app_domain) VALUES (?, ?, ?) ON CONFLICT(repo, server_id) DO UPDATE SET app_domain = excluded.app_domain'
-    ).run(`${owner}/${repo}`, serverId, domain);
+    db.prepare(`INSERT INTO server_targets(account_id, repo, server_id, app_domain) VALUES (?, ?, ?, ?)
+      ON CONFLICT(account_id, repo, server_id) DO UPDATE SET app_domain = excluded.app_domain`)
+      .run(account.id, repo, serverId, domain);
     res.json({ server_id: serverId, app_domain: domain });
   }));
 

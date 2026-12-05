@@ -87,5 +87,85 @@ export function openDb(dataDir) {
              SELECT t.repo, e.server_id, t.app_domain FROM targets t
              JOIN environments e ON e.name = t.environment WHERE e.server_id IS NOT NULL`);
   }
+
+  // 2.0: wiele kont Git i rejestrów obrazów
+  db.exec(`
+    CREATE TABLE IF NOT EXISTS git_accounts (
+      id INTEGER PRIMARY KEY,
+      provider TEXT NOT NULL,
+      name TEXT NOT NULL UNIQUE,
+      url TEXT NOT NULL,
+      login TEXT NOT NULL,
+      token_enc TEXT NOT NULL,
+      expires TEXT,
+      created_at TEXT NOT NULL DEFAULT (datetime('now'))
+    );
+    CREATE TABLE IF NOT EXISTS registries (
+      id INTEGER PRIMARY KEY,
+      name TEXT NOT NULL UNIQUE,
+      host TEXT NOT NULL,
+      account_id INTEGER REFERENCES git_accounts(id) ON DELETE CASCADE,
+      username TEXT,
+      token_enc TEXT,
+      expires TEXT
+    );
+    CREATE TABLE IF NOT EXISTS repo_settings (
+      account_id INTEGER NOT NULL REFERENCES git_accounts(id) ON DELETE CASCADE,
+      repo TEXT NOT NULL,
+      registry_id INTEGER REFERENCES registries(id) ON DELETE SET NULL,
+      image TEXT,
+      hidden INTEGER NOT NULL DEFAULT 0,
+      PRIMARY KEY (account_id, repo)
+    );
+  `);
+  // domeny aplikacji i historia: repozytorium rozpoznawane jako konto + ścieżka.
+  // Dotychczasowe wpisy należą do konta nr 1 (GitHub przeniesiony z ustawień, patrz migrateSettings).
+  const targetCols = db.prepare('PRAGMA table_info(server_targets)').all().map((c) => c.name);
+  if (!targetCols.includes('account_id')) {
+    db.exec(`
+      CREATE TABLE server_targets_new (
+        account_id INTEGER NOT NULL,
+        repo TEXT NOT NULL,
+        server_id INTEGER NOT NULL REFERENCES servers(id) ON DELETE CASCADE,
+        app_domain TEXT NOT NULL,
+        PRIMARY KEY (account_id, repo, server_id)
+      );
+      INSERT INTO server_targets_new(account_id, repo, server_id, app_domain) SELECT 1, repo, server_id, app_domain FROM server_targets;
+      DROP TABLE server_targets;
+      ALTER TABLE server_targets_new RENAME TO server_targets;
+    `);
+  }
+  const depCols2 = db.prepare('PRAGMA table_info(deployments)').all().map((c) => c.name);
+  if (!depCols2.includes('account_id')) {
+    db.exec('ALTER TABLE deployments ADD COLUMN account_id INTEGER');
+    db.exec('UPDATE deployments SET account_id = 1');
+  }
   return db;
+}
+
+// Przeniesienie tokenu GitHub z ustawień (wersja 1.x) do kont Git i rejestru ghcr.io.
+// Potrzebny klucz szyfrowania, więc wywoływane po openDb.
+export function migrateSettings(db, vault) {
+  const read = (key) => {
+    const row = db.prepare('SELECT value_enc FROM settings WHERE key = ?').get(key);
+    return row ? vault.decrypt(row.value_enc) : null;
+  };
+  const tokenRow = db.prepare("SELECT value_enc FROM settings WHERE key = 'github_token'").get();
+  if (!tokenRow) return false;
+  db.exec('BEGIN');
+  try {
+    if (!db.prepare('SELECT 1 FROM git_accounts WHERE id = 1').get()) {
+      const login = read('github_login') || 'github';
+      db.prepare("INSERT INTO git_accounts(id, provider, name, url, login, token_enc, expires) VALUES (1, 'github', 'GitHub', 'https://github.com', ?, ?, ?)")
+        .run(login, tokenRow.value_enc, read('github_expires'));
+      db.prepare("INSERT INTO registries(name, host, account_id, username) VALUES ('ghcr.io', 'ghcr.io', 1, ?)")
+        .run(read('ghcr_username'));
+    }
+    db.exec("DELETE FROM settings WHERE key IN ('github_token', 'github_login', 'github_expires', 'ghcr_username')");
+    db.exec('COMMIT');
+  } catch (e) {
+    db.exec('ROLLBACK');
+    throw e;
+  }
+  return true;
 }

@@ -3,8 +3,8 @@ import os from 'node:os';
 import path from 'node:path';
 import { spawn } from 'node:child_process';
 import { UserError, cloudronRequest } from './integrations.js';
-import { checkRepoName } from './github.js';
-import { getBearer, listDeployableTags } from './ghcr.js';
+import { checkRepoPath } from './git.js';
+import { listDeployableTags } from './deployable.js';
 import { translate } from './i18n.js';
 
 const EN = (key, params) => translate('en', key, params);
@@ -26,33 +26,6 @@ export function defaultRunCli({ args, env, cwd, onData, t = EN }) {
     child.on('error', (e) => { clearTimeout(timer); onData(`${t('log.cli_start_failed', { message: e.message })}\n`); resolve(127); });
     child.on('close', (code) => { clearTimeout(timer); resolve(code ?? 1); });
   });
-}
-
-// Czy obraz ghcr.io/<owner>/<repo>:<tag> istnieje? 'yes' | 'no' | 'unknown'
-export async function imageExists(fetchFn, creds, owner, repo, tag) {
-  const image = `${owner}/${repo}`.toLowerCase();
-  try {
-    const bearer = await getBearer(fetchFn, creds, image);
-    if (!bearer) return 'unknown';
-    const m = await fetchFn(`https://ghcr.io/v2/${image}/manifests/${encodeURIComponent(tag)}`, {
-      method: 'HEAD',
-      headers: {
-        Authorization: `Bearer ${bearer}`,
-        Accept: [
-          'application/vnd.oci.image.index.v1+json',
-          'application/vnd.oci.image.manifest.v1+json',
-          'application/vnd.docker.distribution.manifest.v2+json',
-          'application/vnd.docker.distribution.manifest.list.v2+json',
-        ].join(', '),
-      },
-      signal: AbortSignal.timeout(15_000),
-    });
-    if (m.status === 200) return 'yes';
-    if (m.status === 404) return 'no';
-    return 'unknown';
-  } catch {
-    return 'unknown';
-  }
 }
 
 // Znajduje aplikację o danej domenie (fqdn) na serwerze Cloudron
@@ -99,18 +72,17 @@ export function referencedFiles(manifest) {
   return [...files];
 }
 
-export function makeDeployer({ db, vault, github, fetchFn, getGithub, runCli = defaultRunCli }) {
+export function makeDeployer({ db, vault, accounts, registries, fetchFn, runCli = defaultRunCli }) {
   // Po restarcie aplikacji wdrożenia, które były w toku, nie mają już procesu
   db.prepare("UPDATE deployments SET status = 'interrupted', finished_at = datetime('now') WHERE status = 'running'").run();
 
   function stamp() { return new Date().toISOString().slice(11, 19); }
 
   async function run(id, ctx) {
-    const { repo, tag, server, serverToken, domain, gh, action, t } = ctx;
+    const { repo, tag, server, serverToken, domain, git, target, secrets: extraSecrets, action, t } = ctx;
     const installing = action === 'install';
-    const [owner, name] = repo.split('/');
-    const image = `ghcr.io/${owner}/${name}`.toLowerCase();
-    const secrets = [serverToken, gh.token].filter(Boolean);
+    const image = target.full;
+    const secrets = [serverToken, ...extraSecrets].filter(Boolean);
     let buffer = '';
     let timer = null;
     let workDir = null;
@@ -130,7 +102,7 @@ export function makeDeployer({ db, vault, github, fetchFn, getGithub, runCli = d
     try {
       log(installing ? 'log.start_install' : 'log.start_update', { repo, tag, server: server.name, kind: t(`kind_full.${server.kind}`), domain });
 
-      const exists = await imageExists(fetchFn, gh, owner, name, tag);
+      const exists = await registries.client(target.registry).hasTag(target.image, tag);
       if (exists === 'no') throw new UserError('errors.image_missing', 400, { image, tag });
       if (exists === 'yes') log('log.image_ok', { image, tag });
       else log('log.image_unknown');
@@ -158,7 +130,7 @@ export function makeDeployer({ db, vault, github, fetchFn, getGithub, runCli = d
       let manifestRef = null;
       for (const ref of [...refs, '']) {
         try {
-          manifestText = await github.getFileAtTag(owner, name, 'CloudronManifest.json', ref);
+          manifestText = await git.getFile(repo, 'CloudronManifest.json', ref);
           manifestRef = ref;
           break;
         } catch (e) {
@@ -175,7 +147,7 @@ export function makeDeployer({ db, vault, github, fetchFn, getGithub, runCli = d
       log('log.manifest_loaded', { ref: manifestRef === '' ? t('log.default_branch') : t('log.ref', { ref: manifestRef }) });
 
       for (const rel of referencedFiles(manifest)) {
-        const text = await github.getFileAtTag(owner, name, rel, manifestRef);
+        const text = await git.getFile(repo, rel, manifestRef);
         const target = path.join(workDir, rel);
         fs.mkdirSync(path.dirname(target), { recursive: true });
         fs.writeFileSync(target, text);
@@ -208,41 +180,43 @@ export function makeDeployer({ db, vault, github, fetchFn, getGithub, runCli = d
   }
 
   // Kontrole przed startem (błędy wracają od razu), potem wdrożenie działa w tle.
-  async function start({ repo, tag, server_id: serverId, action = 'update' }, t = EN) {
+  async function start({ account_id: accountId, repo: repoInput, tag, server_id: serverId, action = 'update' }, t = EN) {
     if (!['update', 'install'].includes(action)) throw new UserError('errors.unknown_action');
-    const parts = String(repo || '').split('/');
-    if (parts.length !== 2) throw new UserError('errors.bad_repo');
-    checkRepoName(parts[0], parts[1]);
+    const account = accounts.get(accountId);
+    const repo = checkRepoPath(repoInput, accounts.maxDepth(account));
     if (!TAG_RE.test(String(tag || ''))) throw new UserError('errors.bad_tag');
 
     const server = db.prepare('SELECT id, name, address, token_enc, kind FROM servers WHERE id = ?').get(Number(serverId));
     if (!server) throw new UserError('errors.no_such_server_choose', 404);
-    const target = db.prepare('SELECT app_domain FROM server_targets WHERE repo = ? AND server_id = ?').get(repo, server.id);
-    if (!target) throw new UserError('errors.domain_first', 409);
-    if (action === 'install' && !target.app_domain.includes('.')) {
+    const dest = db.prepare('SELECT app_domain FROM server_targets WHERE account_id = ? AND repo = ? AND server_id = ?').get(account.id, repo, server.id);
+    if (!dest) throw new UserError('errors.domain_first', 409);
+    if (action === 'install' && !dest.app_domain.includes('.')) {
       throw new UserError('errors.full_domain');
     }
-    const gh = getGithub();
-    if (!gh.token) throw new UserError('errors.github_token_first', 409);
+    const target = registries.forRepo(account.id, repo);
+    if (!target.registry) throw new UserError('errors.no_registry', 409);
+    const { git } = accounts.client(account.id);
 
-    const { names } = await listDeployableTags({ fetchFn, github, creds: gh, owner: parts[0], repo: parts[1] });
-    if (!names.includes(tag)) throw new UserError('errors.tag_missing', 404);
+    const { names } = await listDeployableTags({ git, repo, target, registries });
+    if (!names.includes(tag)) throw new UserError('errors.tag_missing', 404, { image: target.full });
 
     // od tego miejsca bez await: kontrola blokady i zapis sa atomowe
     const busy = db.prepare("SELECT id FROM deployments WHERE status = 'running' AND server_name = ? AND app_domain = ?")
-      .get(server.name, target.app_domain);
+      .get(server.name, dest.app_domain);
     if (busy) throw new UserError('errors.busy', 409, { id: busy.id });
 
     const info = db.prepare(
-      "INSERT INTO deployments(repo, tag, environment, server_name, app_domain, status, action) VALUES (?, ?, ?, ?, ?, 'running', ?)"
-    ).run(repo, tag, server.kind, server.name, target.app_domain, action);
+      "INSERT INTO deployments(account_id, repo, tag, environment, server_name, app_domain, status, action) VALUES (?, ?, ?, ?, ?, ?, 'running', ?)"
+    ).run(account.id, repo, tag, server.kind, server.name, dest.app_domain, action);
     const id = Number(info.lastInsertRowid);
 
     const done = run(id, {
       repo, tag, server,
       serverToken: vault.decrypt(server.token_enc),
-      domain: target.app_domain,
-      gh,
+      domain: dest.app_domain,
+      git,
+      target,
+      secrets: [vault.decrypt(account.token_enc), registries.credentials(target.registry)?.password],
       action,
       t,
     });

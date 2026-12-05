@@ -2,9 +2,11 @@ import { api, el, initHeader, statusInfo, followDeployment, showAlerts, t } from
 
 initHeader();
 const $ = (id) => document.getElementById(id);
-const name = new URLSearchParams(location.search).get('name') || '';
-const [owner, repo] = name.split('/');
-const base = `/api/repos/${encodeURIComponent(owner)}/${encodeURIComponent(repo)}`;
+const params = new URLSearchParams(location.search);
+const name = params.get('name') || '';
+const accountId = Number(params.get('account')) || null;
+const query = new URLSearchParams({ account: String(accountId), repo: name }).toString();
+const key = `${accountId}:${name}`;
 const kindFull = (kind) => t(`kind_full.${kind}`);
 
 let targets = {};   // { "<id serwera>": "domena" }
@@ -32,7 +34,7 @@ async function saveDomain() {
   const value = $('domain').value.trim();
   if (!s || !value) return;
   try {
-    const r = await api(`${base}/targets/${s.id}`, { method: 'PUT', body: JSON.stringify({ app_domain: value }) });
+    const r = await api(`/api/repo/targets/${s.id}`, { method: 'PUT', body: JSON.stringify({ account_id: accountId, repo: name, app_domain: value }) });
     targets[s.id] = r.app_domain;
     $('domain').value = r.app_domain;
     $('domain-hint').textContent = t('repo.saved');
@@ -40,25 +42,34 @@ async function saveDomain() {
   } catch (e) { $('error').textContent = e.message; }
 }
 
-async function init() {
-  if (!owner || !repo) { $('error').textContent = t('repo.no_name'); return; }
-  $('title').textContent = name;
-  showAlerts($('alerts'));
+// Obraz: rejestr i ścieżka (domyślnie rejestr konta i "właściciel/nazwa")
+let registries = [];
+function showImage(info) {
+  $('image-full').textContent = info.full || t('repo.no_registry');
+  $('image-full').className = info.full ? '' : 'err-text';
+  $('registry').value = info.custom.registry ? String(info.registry_id) : '';
+  $('image').value = info.custom.image ? info.image : '';
+  $('image').placeholder = info.default_image;
+}
 
+async function saveImage() {
   try {
-    [servers, targets] = await Promise.all([api('/api/servers'), api(`${base}/targets`)]);
-    for (const s of servers) {
-      $('server').append(el('option', { value: String(s.id), textContent: `${s.name} (${kindFull(s.kind)})` }));
-    }
-    // ostatnio wybrany serwer dla tego repozytorium
-    const saved = localStorage.getItem(`server:${name}`);
-    if (saved && servers.some((s) => String(s.id) === saved)) $('server').value = saved;
-    showServer();
+    const info = await api('/api/repo/image', {
+      method: 'PUT',
+      body: JSON.stringify({ account_id: accountId, repo: name, registry_id: $('registry').value || null, image: $('image').value }),
+    });
+    showImage(info);
+    $('error').textContent = '';
+    loadTags();
+  } catch (e) { $('error').textContent = e.message; }
+}
 
-    const { latest, tags, warning } = await api(`${base}/tags`);
-    if (!tags.length) {
-      $('tag-hint').textContent = t('repo.no_tags');
-    }
+async function loadTags() {
+  $('tag').textContent = '';
+  $('tag-hint').textContent = '';
+  try {
+    const { latest, tags, warning } = await api(`/api/repo/tags?${query}`);
+    if (!tags.length) $('tag-hint').textContent = t('repo.no_tags');
     if (warning) $('tag-hint').textContent = warning;
     for (const tg of tags) {
       $('tag').append(el('option', {
@@ -68,6 +79,31 @@ async function init() {
     }
     if (latest) $('tag').value = latest;
   } catch (e) { $('error').textContent = e.message; }
+}
+
+async function init() {
+  if (!name || !accountId) { $('error').textContent = t('repo.no_name'); return; }
+  $('title').textContent = name;
+  showAlerts($('alerts'));
+
+  try {
+    let info;
+    [servers, info, registries] = await Promise.all([api('/api/servers'), api(`/api/repo?${query}`), api('/api/registries')]);
+    targets = info.targets;
+    $('account').textContent = info.account.name;
+    $('registry').append(el('option', { value: '', textContent: t('repo.registry_default') }));
+    for (const r of registries) $('registry').append(el('option', { value: String(r.id), textContent: `${r.name} (${r.host})` }));
+    showImage(info.image);
+    for (const s of servers) {
+      $('server').append(el('option', { value: String(s.id), textContent: `${s.name} (${kindFull(s.kind)})` }));
+    }
+    // ostatnio wybrany serwer dla tego repozytorium
+    let saved = null;
+    try { saved = localStorage.getItem(`server:${key}`); } catch { /* brak pamięci przeglądarki */ }
+    if (saved && servers.some((s) => String(s.id) === saved)) $('server').value = saved;
+    showServer();
+  } catch (e) { $('error').textContent = e.message; return; }
+  loadTags();
 }
 
 async function run(action) {
@@ -88,7 +124,7 @@ async function run(action) {
   $('install').disabled = true;
   try {
     if (domain !== targets[s.id]) await saveDomain();
-    const { id } = await api('/api/deployments', { method: 'POST', body: JSON.stringify({ repo: name, tag, server_id: s.id, action }) });
+    const { id } = await api('/api/deployments', { method: 'POST', body: JSON.stringify({ account_id: accountId, repo: name, tag, server_id: s.id, action }) });
     $('run').hidden = false;
     await followDeployment(id, (d) => {
       const st = statusInfo(d.status);
@@ -108,8 +144,10 @@ async function run(action) {
 $('deploy').addEventListener('click', () => run('update'));
 $('install').addEventListener('click', () => run('install'));
 $('server').addEventListener('change', () => {
-  try { localStorage.setItem(`server:${name}`, $('server').value); } catch { /* brak pamieci przegladarki */ }
+  try { localStorage.setItem(`server:${key}`, $('server').value); } catch { /* brak pamięci przeglądarki */ }
   showServer();
 });
 $('domain').addEventListener('change', saveDomain);
+$('registry').addEventListener('change', saveImage);
+$('image').addEventListener('change', saveImage);
 init();

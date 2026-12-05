@@ -2,3 +2,4 @@
 * Login with OIDC (Cloudron login when installed on Cloudron), password login removed
 * Cloudron community package
 * User interface in English, Polish and German
+* Several Git accounts and image registries, registry and image path per repository

@@ -5,7 +5,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { createApp } from '../src/app.js';
 import { testConfig, fakeOidc, oidcLogin } from './helpers.js';
-import { parseGithubUsername } from '../src/registry.js';
+import { parseUsername } from '../src/registry.js';
 
 const H = { 'Content-Type': 'application/json', 'X-Requested-With': 'wdrazacz' };
 const quiet = { info() {}, warn() {} };
@@ -18,6 +18,7 @@ const fakeFetch = async (url, opts = {}) => {
   const u = String(url);
   const auth = opts.headers?.Authorization;
   if (u === 'https://api.github.com/user') return json(200, { login: 'konto-tokenu' });
+  if (u === 'https://registry.example.com/v2/' || u === 'https://public.example.com/v2/') return json(200, {});
   const m = /^https:\/\/([a-z]\.example\.com)(\/api\/v1\/[^?]*)/.exec(u);
   if (!m) return json(404, {});
   const [, host, apiPath] = m;
@@ -51,30 +52,30 @@ const call = (method, p, body) => fetch(base + p, {
 const reset = () => { requests = []; registries = {}; listStatus = 200; postRules = {}; };
 const posts = () => requests.filter((r) => r.method === 'POST' && r.apiPath.startsWith('/api/v1/docker/registries'));
 
-test('parseGithubUsername: poprawna, pusta i zła nazwa', () => {
-  assert.equal(parseGithubUsername('  przyklad-1 '), 'przyklad-1');
-  assert.equal(parseGithubUsername(''), null);
-  assert.throws(() => parseGithubUsername('zly uzytkownik'));
-  assert.throws(() => parseGithubUsername('-zly'));
+test('parseUsername: poprawna, pusta i zła nazwa', () => {
+  assert.equal(parseUsername('  przyklad-1 '), 'przyklad-1');
+  assert.equal(parseUsername('robot@example.com'), 'robot@example.com');
+  assert.equal(parseUsername(''), null);
+  assert.throws(() => parseUsername('zly uzytkownik'));
 });
 
-test('serwer dodany bez tokenu GitHub: brak synchronizacji, serwer zapisany', async () => {
+test('serwer dodany bez rejestrów: brak synchronizacji, serwer zapisany', async () => {
   reset();
   const r = await call('POST', '/api/servers', { name: 'A', address: 'a.example.com', token: 'cl-ok' });
   assert.equal(r.status, 201);
-  assert.equal((await r.json()).registry, null);
+  assert.deepEqual((await r.json()).registry, []);
   assert.equal(posts().length, 0);
 });
 
-test('zapis tokenu GitHub dodaje ghcr.io na wszystkich serwerach, domyślnie z loginem tokenu', async () => {
+test('dodanie konta GitHub dodaje ghcr.io na wszystkich serwerach, domyślnie z loginem tokenu', async () => {
   reset();
   await call('POST', '/api/servers', { name: 'B', address: 'b.example.com', token: 'cl-ok' });
   reset();
-  const r = await call('PUT', '/api/settings/github', { token: 'gh-token-123' });
-  assert.equal(r.status, 200);
+  const r = await call('POST', '/api/git-accounts', { provider: 'github', token: 'gh-token-123' });
+  assert.equal(r.status, 201);
   const data = await r.json();
-  assert.equal(data.registry.length, 2);
-  assert.ok(data.registry.every((x) => x.ok && x.action === 'added'));
+  assert.equal(data.sync.length, 2);
+  assert.ok(data.sync.every((x) => x.ok && x.action === 'added' && x.registry === 'ghcr.io'));
   assert.ok(!JSON.stringify(data).includes('gh-token-123'));
   const ps = posts();
   assert.equal(ps.length, 2);
@@ -95,23 +96,52 @@ test('istniejący wpis ghcr.io jest aktualizowany (POST na /:id), inne rejestry 
   assert.equal(registry.find((x) => x.server === 'B').action, 'added');
 });
 
-test('własna nazwa użytkownika zastępuje login tokenu i uruchamia synchronizację', async () => {
+const ghcrId = async () => (await (await call('GET', '/api/registries')).json()).find((x) => x.host === 'ghcr.io').id;
+
+test('własna nazwa użytkownika rejestru zastępuje login tokenu i uruchamia synchronizację', async () => {
   reset();
-  const r = await call('PATCH', '/api/settings/github', { username: 'inny-uzytkownik' });
+  const id = await ghcrId();
+  const r = await call('PATCH', `/api/registries/${id}`, { username: 'inny-uzytkownik' });
   const data = await r.json();
   assert.equal(data.username, 'inny-uzytkownik');
-  assert.equal(data.registry.length, 2);
+  assert.equal(data.sync.length, 2);
   assert.ok(posts().every((p) => p.body.username === 'inny-uzytkownik'));
-  const status = await (await call('GET', '/api/settings/github')).json();
-  assert.equal(status.username, 'inny-uzytkownik');
-  assert.equal((await call('PATCH', '/api/settings/github', { username: 'zly uzytkownik' })).status, 400);
+  const reg = (await (await call('GET', '/api/registries')).json()).find((x) => x.id === id);
+  assert.equal(reg.effective_username, 'inny-uzytkownik');
+  assert.equal((await call('PATCH', `/api/registries/${id}`, { username: 'zly uzytkownik' })).status, 400);
+});
+
+test('nowy token konta Git trafia do jego rejestru na serwerach', async () => {
+  reset();
+  const acc = (await (await call('GET', '/api/git-accounts')).json())[0].id;
+  const r = await call('PATCH', `/api/git-accounts/${acc}`, { token: 'gh-nowy-456' });
+  const data = await r.json();
+  assert.equal(data.sync.length, 2);
+  assert.ok(posts().every((p) => p.body.password === 'gh-nowy-456' && p.body.serverAddress === 'ghcr.io'));
+  assert.ok(!JSON.stringify(data).includes('gh-nowy-456'));
 });
 
 test('zmiana samej daty ważności nie uruchamia synchronizacji', async () => {
   reset();
-  const r = await call('PATCH', '/api/settings/github', { expires: '2027-05-01' });
+  const acc = (await (await call('GET', '/api/git-accounts')).json())[0].id;
+  const r = await call('PATCH', `/api/git-accounts/${acc}`, { expires: '2027-05-01' });
   assert.equal(r.status, 200);
   assert.equal(posts().length, 0);
+});
+
+test('własny rejestr z logowaniem: dodany na serwery obok ghcr.io, rejestr publiczny pominięty', async () => {
+  reset();
+  let r = await call('POST', '/api/registries', { host: 'registry.example.com', username: 'robot', token: 'reg-haslo' });
+  const data = await r.json();
+  assert.equal(data.sync.length, 2);
+  assert.ok(posts().every((p) => p.body.serverAddress === 'registry.example.com' && p.body.username === 'robot'));
+  reset();
+  r = await call('POST', '/api/registries', { host: 'public.example.com' });
+  assert.deepEqual((await r.json()).sync, []);
+  reset();
+  const all = await (await call('POST', '/api/registry/sync', {})).json();
+  assert.deepEqual([...new Set(all.registry.map((x) => x.registry))].sort(), ['ghcr.io', 'registry.example.com']);
+  await call('DELETE', `/api/registries/${data.id}`);
 });
 
 test('pole z adresem: gdy serverAddress daje 400, próbujemy server', async () => {
@@ -142,9 +172,10 @@ test('Cloudron bez wielu rejestrów (404): czytelny komunikat, nic nie nadpisane
   assert.equal(posts().length, 0);
 });
 
-test('synchronizacja bez sesji: 401, a bez tokenu GitHub: 409', async () => {
+test('synchronizacja bez sesji: 401, a bez rejestrów z logowaniem: 409', async () => {
   assert.equal((await fetch(`${base}/api/registry/sync`, { method: 'POST', headers: H })).status, 401);
-  await call('DELETE', '/api/settings/github');
+  const acc = (await (await call('GET', '/api/git-accounts')).json())[0].id;
+  await call('DELETE', `/api/git-accounts/${acc}`);
   const r = await call('POST', '/api/registry/sync', {});
   assert.equal(r.status, 409);
 });

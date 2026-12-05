@@ -3,6 +3,25 @@
 Aplikacja do wdrazania obrazow Docker na serwery Cloudron. Logowanie przez OIDC.
 Stan: wersja 2.0 w budowie (gałąź `v2`), plan w [PLAN.md](PLAN.md).
 
+## Konta Git i rejestry obrazow
+
+W ustawieniach dodajesz:
+
+- **Konta Git** (na razie GitHub, takze GitHub Enterprise pod wlasnym adresem). Mozna miec kilka kont naraz.
+  Dla GitHub automatycznie powstaje rejestr `ghcr.io` z tokenem tego konta.
+- **Rejestry obrazow** zgodne z Docker Registry v2 (np. Docker Registry na Cloudronie, Harbor):
+  adres, uzytkownik i haslo/token. Rejestr bez logowania tez mozna dodac.
+- **Serwery Cloudron.**
+
+Rejestry z danymi logowania trafiaja automatycznie na wszystkie serwery Cloudron
+(przy dodaniu konta/rejestru/serwera i po zmianie tokenu), reczne odswiezenie: "Zsynchronizuj rejestry".
+
+Dla kazdego repozytorium mozna wybrac inny rejestr i sciezke obrazu (strona repozytorium -> "Obraz").
+Domyslnie: rejestr konta i sciezka `wlasciciel/nazwa`.
+
+Przejscie z 1.x: token GitHub z ustawien staje sie kontem Git nr 1 z rejestrem `ghcr.io`,
+zapamietane domeny i historia zostaja.
+
 ## Jezyki
 
 Interfejs, komunikaty bledow i log wdrozenia: angielski, polski, niemiecki. Jezyk wybiera sie

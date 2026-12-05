@@ -6,14 +6,16 @@ import path from 'node:path';
 import { createApp } from '../src/app.js';
 import { testConfig, fakeOidc, oidcLogin } from './helpers.js';
 import { sortTags, latestTag } from '../src/tags.js';
-import { checkRepoName } from '../src/github.js';
+import { checkRepoPath } from '../src/git.js';
+import { normalizeImage, normalizeHost, parseChallenge } from '../src/registry-client.js';
 
 const H = { 'Content-Type': 'application/json', 'X-Requested-With': 'wdrazacz' };
 const quiet = { info() {}, warn() {} };
-let server, base, dir, cookie, githubCalls, ghcrTags = null, db;
+let server, base, dir, cookie, githubCalls, ghcrTags = null, db, accountId;
+const tokenRequests = [];
 
 const json = (status, body) => ({ status, ok: status < 300, json: async () => body });
-const fakeFetch = async (url) => {
+const fakeFetch = async (url, opts = {}) => {
   const u = String(url);
   githubCalls.push(u);
   if (u === 'https://api.github.com/user') return json(200, { login: 'przyklad' });
@@ -27,7 +29,20 @@ const fakeFetch = async (url) => {
     return json(200, [{ name: 'v0.9.0' }, { name: 'v0.10.0' }, { name: 'v1.0.0-rc1' }, { name: 'v0.3.1' }, { name: 'nightly' }]);
   }
   if (u.startsWith('https://ghcr.io/token')) return ghcrTags === null ? json(403, {}) : json(200, { token: 'b' });
-  if (u.startsWith('https://ghcr.io/v2/przyklad/aplikacja-a/tags/list')) return json(200, { tags: ghcrTags });
+  if (u.startsWith('https://ghcr.io/v2/przyklad/aplikacja-a/tags/list')) {
+    return opts.headers?.Authorization ? json(200, { tags: ghcrTags }) : json(401, {});
+  }
+  // drugi rejestr (własny): token Bearer z adresu podanego w WWW-Authenticate
+  if (u.startsWith('https://registry.example.com/v2/inne/obraz/tags/list')) {
+    if (opts.headers?.Authorization !== 'Bearer reg-token') {
+      return { ...json(401, {}), headers: new Headers({ 'www-authenticate': 'Bearer realm="https://auth.example.com/token",service="registry.example.com"' }) };
+    }
+    return json(200, { tags: ['2.0.0'] });
+  }
+  if (u.startsWith('https://auth.example.com/token')) {
+    tokenRequests.push(u);
+    return json(200, { access_token: 'reg-token' });
+  }
   if (u.includes('/repos/')) return json(404, {});
   return json(404, {});
 };
@@ -56,23 +71,26 @@ test('sortTags: semver malejąco, wersja wstępna niżej niż wydanie, reszta na
   assert.equal(latestTag([]), null);
 });
 
-test('bez tokenu GitHub lista repozytoriów zwraca czytelny błąd 409', async () => {
+test('bez kont Git lista repozytoriów zwraca czytelny błąd 409', async () => {
   const r = await call('GET', '/api/repos');
   assert.equal(r.status, 409);
-  assert.match((await r.json()).error, /token GitHub/);
+  assert.match((await r.json()).error, /konto Git/);
 });
 
 test('lista repozytoriów pomija zarchiwizowane i nie zdradza tokenu', async () => {
-  await call('PUT', '/api/settings/github', { token: 'gh-ok' });
+  accountId = (await (await call('POST', '/api/git-accounts', { provider: 'github', token: 'gh-ok' })).json()).id;
   const r = await call('GET', '/api/repos');
   assert.equal(r.status, 200);
-  const list = await r.json();
-  assert.deepEqual(list.map((x) => x.full_name), ['przyklad/aplikacja-a']);
-  assert.ok(!JSON.stringify(list).includes('gh-ok'));
+  const { repos, errors } = await r.json();
+  assert.deepEqual(repos.map((x) => x.full_name), ['przyklad/aplikacja-a']);
+  assert.equal(repos[0].account_id, accountId);
+  assert.equal(repos[0].account_name, 'przyklad (github.com)');
+  assert.deepEqual(errors, []);
+  assert.ok(!JSON.stringify(repos).includes('gh-ok'));
 });
 
 test('tagi: posortowane i z najnowszym stabilnym', async () => {
-  const r = await call('GET', '/api/repos/przyklad/aplikacja-a/tags');
+  const r = await call('GET', `/api/repo/tags?account=${accountId}&repo=przyklad/aplikacja-a`);
   const data = await r.json();
   assert.equal(data.latest, 'v0.10.0');
   assert.equal(data.tags[0].name, 'v1.0.0-rc1');
@@ -80,11 +98,15 @@ test('tagi: posortowane i z najnowszym stabilnym', async () => {
 });
 
 test('nieistniejące repozytorium daje 404, a dziwna nazwa 400', async () => {
-  assert.equal((await call('GET', '/api/repos/przyklad/nie-ma/tags')).status, 404);
-  assert.equal((await call('GET', '/api/repos/przyklad/a%24b/tags')).status, 400);
-  assert.throws(() => checkRepoName('przyklad', '..'));
-  assert.throws(() => checkRepoName('..', 'x'));
-  assert.equal((await call('GET', '/api/repos/prz%20yklad/x/tags')).status, 400);
+  const tags = (repo) => call('GET', `/api/repo/tags?account=${accountId}&repo=${encodeURIComponent(repo)}`);
+  assert.equal((await tags('przyklad/nie-ma')).status, 404);
+  assert.equal((await tags('przyklad/a$b')).status, 400);
+  assert.equal((await tags('prz yklad/x')).status, 400);
+  assert.equal((await tags('a/b/c')).status, 400);  // GitHub: tylko właściciel/nazwa
+  assert.equal((await call('GET', '/api/repo/tags?account=999&repo=przyklad/aplikacja-a')).status, 404);
+  assert.throws(() => checkRepoPath('przyklad/..'));
+  assert.throws(() => checkRepoPath('../x'));
+  assert.equal(checkRepoPath('grupa/podgrupa/projekt', 3), 'grupa/podgrupa/projekt');
 });
 
 test('cache: drugie zapytanie o repozytoria nie woła GitHuba ponownie', async () => {
@@ -98,27 +120,28 @@ test('domena aplikacji jest zapamiętywana osobno dla każdego serwera', async (
   const add = (n) => Number(db.prepare("INSERT INTO servers(name, address, token_enc) VALUES (?, ?, 'x')").run(n, `${n}.example.com`).lastInsertRowid);
   const s1 = add('s1');
   const s2 = add('s2');
-  const get = async () => (await call('GET', '/api/repos/przyklad/aplikacja-a/targets')).json();
+  const get = async () => (await (await call('GET', `/api/repo?account=${accountId}&repo=przyklad/aplikacja-a`)).json()).targets;
+  const put = (sid, app_domain) => call('PUT', `/api/repo/targets/${sid}`, { account_id: accountId, repo: 'przyklad/aplikacja-a', app_domain });
   assert.deepEqual(await get(), {});
-  let r = await call('PUT', `/api/repos/przyklad/aplikacja-a/targets/${s1}`, { app_domain: 'https://App-Dev.example.com/' });
+  let r = await put(s1, 'https://App-Dev.example.com/');
   assert.equal((await r.json()).app_domain, 'app-dev.example.com');
-  await call('PUT', `/api/repos/przyklad/aplikacja-a/targets/${s2}`, { app_domain: 'app.example.com' });
+  await put(s2, 'app.example.com');
   assert.deepEqual(await get(), { [s1]: 'app-dev.example.com', [s2]: 'app.example.com' });
-  await call('PUT', `/api/repos/przyklad/aplikacja-a/targets/${s1}`, { app_domain: 'app-dev2.example.com' });
+  await put(s1, 'app-dev2.example.com');
   assert.equal((await get())[s1], 'app-dev2.example.com');
-  assert.equal((await call('PUT', '/api/repos/przyklad/aplikacja-a/targets/9999', { app_domain: 'x.example.com' })).status, 404);
-  assert.equal((await call('PUT', `/api/repos/przyklad/aplikacja-a/targets/${s1}`, { app_domain: 'zly adres' })).status, 400);
+  assert.equal((await put(9999, 'x.example.com')).status, 404);
+  assert.equal((await put(s1, 'zly adres')).status, 400);
 });
 
 test('endpointy repozytoriów bez sesji zwracają 401', async () => {
-  for (const p of ['/api/repos', '/api/repos/przyklad/aplikacja-a/tags', '/api/repos/przyklad/aplikacja-a/targets']) {
+  for (const p of ['/api/repos', '/api/repo?account=1&repo=a/b', '/api/repo/tags?account=1&repo=a/b']) {
     assert.equal((await fetch(base + p)).status, 401, p);
   }
 });
 
 test('tagi: obrazy z ghcr.io i tagi git razem, obraz oznaczony, brak ostrzeżenia', async () => {
   ghcrTags = ['0.3.1', '0.2.0', 'v0.9.0'];
-  const data = await (await call('GET', '/api/repos/przyklad/aplikacja-a/tags')).json();
+  const data = await (await call('GET', `/api/repo/tags?account=${accountId}&repo=przyklad/aplikacja-a`)).json();
   assert.equal(data.warning, null);
   assert.equal(data.latest, 'v0.10.0');   // git ma wyzej niz obrazy
   const byName = Object.fromEntries(data.tags.map((t) => [t.name, t]));
@@ -130,13 +153,52 @@ test('tagi: obrazy z ghcr.io i tagi git razem, obraz oznaczony, brak ostrzeżeni
 test('repozytorium bez tagów git, ale z obrazami: najnowszy to najwyższa wersja obrazu', async () => {
   ghcrTags = ['0.3.0', '0.3.1'];
   // atrapa GitHuba zwraca tagi tylko dla aplikacja-a, wiec uzywamy jej z pustym zbiorem git przez nazwe bez tagow
-  const data = await (await call('GET', '/api/repos/przyklad/aplikacja-a/tags')).json();
+  const data = await (await call('GET', `/api/repo/tags?account=${accountId}&repo=przyklad/aplikacja-a`)).json();
   assert.ok(data.tags.some((t) => t.name === '0.3.1' && t.image));
 });
 
 test('brak uprawnień do ghcr.io: ostrzeżenie i tagi git', async () => {
   ghcrTags = null;
-  const data = await (await call('GET', '/api/repos/przyklad/aplikacja-a/tags')).json();
-  assert.match(data.warning, /read:packages/);
+  const data = await (await call('GET', `/api/repo/tags?account=${accountId}&repo=przyklad/aplikacja-a`)).json();
+  assert.match(data.warning, /ghcr\.io\/przyklad\/aplikacja-a/);
   assert.equal(data.latest, 'v0.10.0');
+});
+
+test('obraz repozytorium: domyślnie rejestr konta i właściciel/nazwa, zmiana na inny rejestr i ścieżkę', async () => {
+  const info = async () => (await (await call('GET', `/api/repo?account=${accountId}&repo=przyklad/aplikacja-a`)).json()).image;
+  let img = await info();
+  assert.equal(img.full, 'ghcr.io/przyklad/aplikacja-a');
+  assert.deepEqual(img.custom, { registry: false, image: false });
+
+  const regId = Number(db.prepare("INSERT INTO registries(name, host) VALUES ('Własny', 'registry.example.com')").run().lastInsertRowid);
+  const put = (body) => call('PUT', '/api/repo/image', { account_id: accountId, repo: 'przyklad/aplikacja-a', ...body });
+  assert.equal((await put({ registry_id: regId, image: 'Zła Ścieżka' })).status, 400);
+  assert.equal((await put({ registry_id: 999, image: '' })).status, 404);
+  let r = await put({ registry_id: regId, image: 'Inne/Obraz' });
+  img = await r.json();
+  assert.equal(img.full, 'registry.example.com/inne/obraz');
+  assert.deepEqual(img.custom, { registry: true, image: true });
+
+  // tagi z własnego rejestru: logowanie tokenem Bearer z WWW-Authenticate
+  ghcrTags = [];
+  const data = await (await call('GET', `/api/repo/tags?account=${accountId}&repo=przyklad/aplikacja-a`)).json();
+  assert.equal(data.warning, null);
+  assert.ok(data.tags.some((t) => t.name === '2.0.0' && t.image));
+  assert.match(tokenRequests.at(-1), /scope=repository%3Ainne%2Fobraz%3Apull/);
+
+  // powrót do domyślnych
+  img = await (await put({ registry_id: null, image: '' })).json();
+  assert.equal(img.full, 'ghcr.io/przyklad/aplikacja-a');
+});
+
+test('pomocnicze: ścieżka obrazu, adres rejestru, nagłówek WWW-Authenticate', () => {
+  assert.equal(normalizeImage(' Przyklad/App '), 'przyklad/app');
+  assert.equal(normalizeImage('a//b'), null);
+  assert.equal(normalizeImage('a/b:tag'), null);
+  assert.equal(normalizeHost('https://Registry.example.com:5000/v2/'), 'registry.example.com:5000');
+  assert.equal(normalizeHost('zly adres'), null);
+  assert.deepEqual(parseChallenge('Bearer realm="https://a.example.com/token",service="reg",scope="repository:x:pull"'),
+    { scheme: 'bearer', realm: 'https://a.example.com/token', service: 'reg', scope: 'repository:x:pull' });
+  assert.equal(parseChallenge('Basic realm="x"').scheme, 'basic');
+  assert.equal(parseChallenge(''), null);
 });

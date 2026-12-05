@@ -19,6 +19,14 @@ const fakeFetch = async (url, opts = {}) => {
   if (String(url).startsWith('https://api.github.com/user')) {
     return auth === 'Bearer gh-ok' ? json(200, { login: 'przyklad' }) : json(401, {});
   }
+  // rejestr: registry.example.com chce Basic (jan:haslo), public.example.com bez logowania
+  if (String(url) === 'https://registry.example.com/v2/') {
+    const ok = auth === `Basic ${Buffer.from('jan:haslo').toString('base64')}`;
+    return ok ? json(200, {}) : { ...json(401, {}), headers: new Headers({ 'www-authenticate': 'Basic realm="Registry"' }) };
+  }
+  if (String(url) === 'https://public.example.com/v2/') return json(200, {});
+  if (String(url).startsWith('https://ghcr.io/')) return json(200, { token: 'x' });
+  if (/\/api\/v1\/docker\/registries/.test(String(url))) return json(200, { registries: [] });
   if (/\/api\/v1\/(profile|apps)(\?|$)/.test(String(url))) {
     if (String(url).includes('offline.example.com')) throw new Error('ECONNREFUSED');
     const viaHeader = !queryOnly && auth === 'Bearer cl-ok';
@@ -50,18 +58,76 @@ test('normalizeAddress czyści adres i odrzuca śmieci', () => {
   assert.throws(() => normalizeAddress('a.com?x=1'));
 });
 
-test('GitHub: zły token odrzucony, dobry zapisany szyfrowany', async () => {
+test('konto GitHub: zły token odrzucony, dobry zapisany szyfrowany, rejestr ghcr.io dodany', async () => {
   calls = [];
-  let r = await call('PUT', '/api/settings/github', { token: 'gh-zly' });
+  let r = await call('POST', '/api/git-accounts', { provider: 'github', token: 'gh-zly' });
   assert.equal(r.status, 400);
-  r = await call('PUT', '/api/settings/github', { token: 'gh-ok' });
-  assert.equal(r.status, 200);
-  assert.equal((await r.json()).login, 'przyklad');
-  const stored = db.prepare("SELECT value_enc FROM settings WHERE key = 'github_token'").get().value_enc;
+  r = await call('POST', '/api/git-accounts', { provider: 'nieznany', token: 'gh-ok' });
+  assert.equal(r.status, 400);
+  r = await call('POST', '/api/git-accounts', { provider: 'github', token: 'gh-ok', url: 'ftp://zly' });
+  assert.equal(r.status, 400);
+  r = await call('POST', '/api/git-accounts', { provider: 'github', token: 'gh-ok' });
+  assert.equal(r.status, 201);
+  const body = await r.json();
+  assert.equal(body.login, 'przyklad');
+  assert.equal(body.url, 'https://github.com');
+  assert.equal(body.name, 'przyklad (github.com)');
+  assert.deepEqual(body.registry, { id: body.registry.id, name: 'ghcr.io', host: 'ghcr.io' });
+  const stored = db.prepare('SELECT token_enc FROM git_accounts').get().token_enc;
   assert.ok(!stored.includes('gh-ok'));
-  const status = await (await call('GET', '/api/settings/github')).json();
-  assert.deepEqual(status, { configured: true, login: 'przyklad', username: null, expires: null });
-  assert.ok(!JSON.stringify(status).includes('gh-ok'));
+  const list = await (await call('GET', '/api/git-accounts')).json();
+  assert.equal(list.length, 1);
+  assert.ok(!JSON.stringify(list).includes('gh-ok'));
+  const regs = await (await call('GET', '/api/registries')).json();
+  assert.equal(regs[0].account_id, body.id);
+  assert.equal(regs[0].effective_username, 'przyklad');
+  assert.ok(!JSON.stringify(regs).includes('gh-ok'));
+  // ta sama nazwa drugi raz = błąd
+  r = await call('POST', '/api/git-accounts', { provider: 'github', token: 'gh-ok' });
+  assert.equal(r.status, 400);
+  r = await call('POST', '/api/git-accounts/' + body.id + '/check');
+  assert.equal((await r.json()).login, 'przyklad');
+});
+
+test('konto Git: zmiana nazwy, daty i tokenu (zły token nie nadpisuje dobrego)', async () => {
+  const { id } = db.prepare('SELECT id FROM git_accounts').get();
+  let r = await call('PATCH', `/api/git-accounts/${id}`, { name: 'Moje konto' });
+  assert.equal((await r.json()).name, 'Moje konto');
+  r = await call('PATCH', `/api/git-accounts/${id}`, { token: 'gh-zly' });
+  assert.equal(r.status, 400);
+  r = await call('PATCH', `/api/git-accounts/${id}`, { token: 'gh-ok' });
+  assert.equal((await r.json()).login, 'przyklad');
+  r = await call('PATCH', `/api/git-accounts/${id}`, {});
+  assert.equal(r.status, 400);
+  r = await call('PATCH', '/api/git-accounts/999', { name: 'x' });
+  assert.equal(r.status, 404);
+});
+
+test('rejestr: własny z logowaniem Basic, publiczny bez logowania, złe hasło i adres odrzucone', async () => {
+  let r = await call('POST', '/api/registries', { host: 'zly adres', username: 'jan', token: 'haslo' });
+  assert.equal(r.status, 400);
+  r = await call('POST', '/api/registries', { host: 'registry.example.com', username: 'jan', token: 'zle' });
+  assert.equal(r.status, 400);
+  r = await call('POST', '/api/registries', { host: 'registry.example.com', token: 'haslo' });
+  assert.equal(r.status, 400); // token bez użytkownika
+  r = await call('POST', '/api/registries', { host: 'https://registry.example.com/', username: 'jan', token: 'haslo', expires: '2027-01-01' });
+  assert.equal(r.status, 201);
+  const own = await r.json();
+  assert.equal(own.host, 'registry.example.com');
+  r = await call('POST', '/api/registries', { host: 'public.example.com', name: 'Publiczny' });
+  assert.equal(r.status, 201);
+  const regs = await (await call('GET', '/api/registries')).json();
+  assert.ok(!JSON.stringify(regs).includes('haslo'));
+  assert.equal(regs.find((x) => x.host === 'registry.example.com').has_token, true);
+  assert.equal(regs.find((x) => x.host === 'public.example.com').has_token, false);
+  r = await call('POST', `/api/registries/${own.id}/check`);
+  assert.equal(r.status, 200);
+  r = await call('PATCH', `/api/registries/${own.id}`, { token: 'zmienione' });
+  assert.equal(r.status, 200);
+  r = await call('POST', `/api/registries/${own.id}/check`);
+  assert.equal(r.status, 400);
+  r = await call('DELETE', `/api/registries/${own.id}`);
+  assert.equal(r.status, 200);
 });
 
 test('serwery: dodanie z poprawnym tokenem, token nigdy nie wraca w odpowiedzi', async () => {
@@ -112,31 +178,29 @@ test('rodzaj serwera: domyślnie testowy, zmiana na produkcyjny, zły rodzaj odr
 
 test('usunięcie serwera usuwa zapamiętane dla niego domeny', async () => {
   const id = db.prepare('SELECT id FROM servers').get().id;
-  db.prepare("INSERT INTO server_targets(repo, server_id, app_domain) VALUES ('a/b', ?, 'app.example.com')").run(id);
+  db.prepare("INSERT INTO server_targets(account_id, repo, server_id, app_domain) VALUES (1, 'a/b', ?, 'app.example.com')").run(id);
   const r = await call('DELETE', `/api/servers/${id}`);
   assert.equal(r.status, 200);
   assert.equal(db.prepare('SELECT COUNT(*) AS n FROM server_targets').get().n, 0);
 });
 
 test('endpointy ustawień bez sesji zwracają 401', async () => {
-  for (const [m, p] of [['GET', '/api/servers'], ['PUT', '/api/settings/github'], ['DELETE', '/api/servers/1'], ['GET', '/api/environments']]) {
+  for (const [m, p] of [['GET', '/api/servers'], ['POST', '/api/git-accounts'], ['GET', '/api/registries'], ['DELETE', '/api/servers/1'], ['GET', '/api/repos']]) {
     const r = await fetch(base + p, { method: m, headers: H });
     assert.equal(r.status, 401, `${m} ${p}`);
   }
 });
 
 test('daty ważności: zapis, zmiana bez tokenu, walidacja', async () => {
-  let r = await call('PUT', '/api/settings/github', { token: 'gh-ok', expires: '2026-12-31' });
-  assert.equal((await r.json()).expires, '2026-12-31');
-  assert.equal((await (await call('GET', '/api/settings/github')).json()).expires, '2026-12-31');
-
-  r = await call('PATCH', '/api/settings/github', { expires: '2027-01-15' });
+  const { id: acc } = db.prepare('SELECT id FROM git_accounts').get();
+  let r = await call('PATCH', `/api/git-accounts/${acc}`, { expires: '2027-01-15' });
   assert.equal((await r.json()).expires, '2027-01-15');
-  r = await call('PATCH', '/api/settings/github', { expires: '2027-02-30' });
+  assert.equal((await (await call('GET', '/api/git-accounts')).json())[0].expires, '2027-01-15');
+  r = await call('PATCH', `/api/git-accounts/${acc}`, { expires: '2027-02-30' });
   assert.equal(r.status, 400);
-  r = await call('PATCH', '/api/settings/github', { expires: 'jutro' });
+  r = await call('PATCH', `/api/git-accounts/${acc}`, { expires: 'jutro' });
   assert.equal(r.status, 400);
-  r = await call('PATCH', '/api/settings/github', { expires: '' });
+  r = await call('PATCH', `/api/git-accounts/${acc}`, { expires: '' });
   assert.equal((await r.json()).expires, null);
 
   r = await call('POST', '/api/servers', { name: 'Prod', address: 'prod.example.com', token: 'cl-ok', expires: '2026-12-01' });
@@ -156,10 +220,12 @@ test('daty ważności: zapis, zmiana bez tokenu, walidacja', async () => {
 
 test('/api/alerts wymaga sesji i zwraca ostrzeżenie dla wygasłej daty', async () => {
   assert.equal((await fetch(`${base}/api/alerts`)).status, 401);
-  await call('PATCH', '/api/settings/github', { expires: '2020-01-01' });
+  const { id: acc } = db.prepare('SELECT id FROM git_accounts').get();
+  await call('PATCH', `/api/git-accounts/${acc}`, { expires: '2020-01-01' });
   const alerts = await (await call('GET', '/api/alerts')).json();
-  const gh = alerts.find((a) => a.kind === 'github');
+  const gh = alerts.find((a) => a.type === 'account');
   assert.ok(gh && gh.expired);
+  assert.match(gh.message, /Token konta Git/);
 });
 
 test('serwer przyjmujący token tylko w adresie (jak CLI) też działa', async () => {
@@ -177,4 +243,14 @@ test('odrzucony token: komunikat zawiera odpowiedź Cloudrona', async () => {
   const { error } = await r.json();
   assert.match(error, /401/);
   assert.match(error, /Invalid token/);
+});
+
+test('usunięcie konta Git usuwa jego rejestr i zapamiętane domeny', async () => {
+  const { id } = db.prepare('SELECT id FROM git_accounts').get();
+  const sid = db.prepare('SELECT id FROM servers').get().id;
+  db.prepare("INSERT INTO server_targets(account_id, repo, server_id, app_domain) VALUES (?, 'a/b', ?, 'app.example.com')").run(id, sid);
+  const r = await call('DELETE', `/api/git-accounts/${id}`);
+  assert.equal(r.status, 200);
+  assert.equal(db.prepare('SELECT COUNT(*) AS n FROM registries WHERE account_id IS NOT NULL').get().n, 0);
+  assert.equal(db.prepare('SELECT COUNT(*) AS n FROM server_targets WHERE account_id = ?').get(id).n, 0);
 });

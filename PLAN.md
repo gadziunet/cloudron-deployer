@@ -31,7 +31,7 @@ Po wydaniu: powiadomienia Pushover, powrót do poprzedniego tagu.
 - [x] Etap 1
 - [x] Etap 2
 - [x] Etap 3
-- [ ] Etap 4
+- [x] Etap 4 (dodawanie dowolnego rejestru v2 jest już gotowe; w etapie 7 zostaje Docker Hub)
 - [ ] Etap 5
 - [ ] Etap 6
 - [ ] Etap 7

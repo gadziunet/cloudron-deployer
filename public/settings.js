@@ -2,116 +2,196 @@ import { api, el, initHeader, expiryInfo, dateInput, t } from './common.js';
 
 initHeader();
 const $ = (id) => document.getElementById(id);
+const json = (body) => JSON.stringify(body);
 
 function say(box, text, ok = false) {
   box.className = ok ? 'ok' : 'error';
   box.textContent = text;
 }
 
-// Wynik synchronizacji rejestru ghcr.io: jedna linia na serwer
-function showRegistry(results) {
+// Wynik synchronizacji rejestrów na serwery Cloudron: jedna linia na serwer i rejestr
+function showSync(results) {
   const box = $('sync-msg');
   box.textContent = '';
   for (const r of results || []) {
     const text = r.ok
-      ? t(r.action === 'updated' ? 'settings.registry_updated' : 'settings.registry_added', { server: r.server })
-      : t('settings.registry_error', { server: r.server, message: r.message });
+      ? t(r.action === 'updated' ? 'settings.registry_updated' : 'settings.registry_added', { server: r.server, registry: r.registry })
+      : t('settings.registry_error', { server: r.server, registry: r.registry, message: r.message });
     box.append(el('div', { class: r.ok ? 'ok-text' : 'err-text', textContent: text }));
   }
 }
 
-// --- GitHub
-async function loadGithub() {
-  const s = await api('/api/settings/github');
-  const box = $('github-status');
+// Wspólny wiersz listy: opis po lewej, przyciski po prawej
+function checkButton(path, status, okText) {
+  return el('button', {
+    class: 'secondary', textContent: t('common.check'),
+    onclick: async () => {
+      status.textContent = t('settings.checking_short');
+      try { status.textContent = okText(await api(path, { method: 'POST' })); status.className = 'ok-text'; }
+      catch (err) { status.textContent = err.message; status.className = 'err-text'; }
+    },
+  });
+}
+function deleteButton(question, path) {
+  return el('button', {
+    class: 'danger', textContent: t('common.delete'),
+    onclick: async () => {
+      if (!confirm(question)) return;
+      await api(path, { method: 'DELETE' });
+      loadAll();
+    },
+  });
+}
+
+// --- Konta Git
+const PROVIDER_INFO = {
+  github: { url: 'https://github.com', tokenHint: 'settings.token_hint_github' },
+};
+function providerChanged() {
+  const info = PROVIDER_INFO[$('account-provider').value];
+  $('account-url').placeholder = info.url;
+  $('account-url-hint').textContent = t('settings.account_url_hint', { url: info.url });
+  $('account-token-hint').textContent = t(info.tokenHint);
+}
+$('account-provider').addEventListener('change', providerChanged);
+
+async function loadAccounts() {
+  const list = await api('/api/git-accounts');
+  const box = $('accounts');
   box.textContent = '';
-  if (s.configured) {
-    const info = expiryInfo(s.expires);
-    const label = el('small', { class: info.cls, textContent: info.text });
-    const userInput = el('input', { value: s.username || '', placeholder: s.login, title: t('settings.ghcr_user_title') });
-    userInput.className = 'date';
-    userInput.addEventListener('change', async () => {
-      try {
-        const r = await api('/api/settings/github', { method: 'PATCH', body: JSON.stringify({ username: userInput.value }) });
-        showRegistry(r.registry);
-      } catch (err) { say($('github-msg'), err.message); }
-    });
+  if (!list.length) box.textContent = t('settings.no_accounts');
+  for (const a of list) {
+    const status = el('small', { textContent: `${a.provider} · ${a.url} · ${a.login}` });
+    const info = expiryInfo(a.expires);
+    const tokenInput = el('input', { type: 'password', autocomplete: 'off', placeholder: t('settings.new_token') });
+    tokenInput.className = 'date';
+    const tokenBox = el('span', { class: 'actions' }, tokenInput, el('button', {
+      class: 'secondary', textContent: t('settings.save_token'),
+      onclick: async () => {
+        try {
+          const r = await api(`/api/git-accounts/${a.id}`, { method: 'PATCH', body: json({ token: tokenInput.value }) });
+          tokenInput.value = '';
+          showSync(r.sync);
+          loadAll();
+        } catch (err) { status.textContent = err.message; status.className = 'err-text'; }
+      },
+    }));
+    tokenBox.hidden = true;
     box.append(el('div', { class: 'row' },
-      el('span', {}, t('settings.connected_as', { login: s.login }), label,
-        el('small', { textContent: t('settings.ghcr_user_label') }), userInput,
-        dateInput(s.expires, async (value) => {
-          await api('/api/settings/github', { method: 'PATCH', body: JSON.stringify({ expires: value }) });
-          loadGithub();
-        })),
-      el('button', {
-        class: 'danger', textContent: t('common.delete'),
-        onclick: async () => { await api('/api/settings/github', { method: 'DELETE' }); loadGithub(); },
-      })));
-  } else {
-    box.textContent = t('settings.no_token');
+      el('span', {}, a.name, status,
+        el('small', { class: info.cls, textContent: t('settings.token_info', { info: info.text }) }),
+        dateInput(a.expires, async (value) => {
+          await api(`/api/git-accounts/${a.id}`, { method: 'PATCH', body: json({ expires: value }) });
+          loadAll();
+        }),
+        tokenBox),
+      el('span', { class: 'actions' },
+        checkButton(`/api/git-accounts/${a.id}/check`, status, (r) => t('settings.check_ok_login', { login: r.login })),
+        el('button', { class: 'secondary', textContent: t('settings.change_token'), onclick: () => { tokenBox.hidden = !tokenBox.hidden; } }),
+        deleteButton(t('settings.confirm_delete_account', { name: a.name }), `/api/git-accounts/${a.id}`))));
   }
 }
 
-$('github-form').addEventListener('submit', async (e) => {
+$('account-form').addEventListener('submit', async (e) => {
   e.preventDefault();
   try {
-    const r = await api('/api/settings/github', { method: 'PUT', body: JSON.stringify({ token: $('github-token').value, expires: $('github-expires').value, username: $('github-username').value }) });
-    $('github-token').value = '';
-    $('github-expires').value = '';
-    $('github-username').value = '';
-    say($('github-msg'), t('settings.saved_account', { login: r.login }), true);
-    showRegistry(r.registry);
-    loadGithub();
-  } catch (err) { say($('github-msg'), err.message); }
+    const r = await api('/api/git-accounts', {
+      method: 'POST',
+      body: json({
+        provider: $('account-provider').value, url: $('account-url').value, token: $('account-token').value,
+        name: $('account-name').value, expires: $('account-expires').value,
+      }),
+    });
+    e.target.reset();
+    toggleForm('account', false);
+    say($('account-msg-top'), t('settings.saved_account', { login: r.login }), true);
+    showSync(r.sync);
+    loadAll();
+  } catch (err) { say($('account-msg'), err.message); }
 });
 
-// --- Serwery i środowiska
+// --- Rejestry obrazów
+async function loadRegistries() {
+  const list = await api('/api/registries');
+  const box = $('registries');
+  box.textContent = '';
+  if (!list.length) box.textContent = t('settings.no_registries');
+  for (const r of list) {
+    const who = r.account_id
+      ? t('settings.registry_from_account', { account: r.account_name, user: r.effective_username || '-' })
+      : (r.username ? t('settings.registry_user', { user: r.username }) : t('settings.registry_anonymous'));
+    const status = el('small', { textContent: `${r.host} · ${who}` });
+    const parts = [r.name, status];
+    if (r.account_id) {
+      // użytkownik rejestru (gdy inny niż login konta, np. organizacja)
+      const user = el('input', { value: r.username || '', placeholder: r.account_login || '', title: t('settings.registry_username') });
+      user.className = 'date';
+      user.addEventListener('change', async () => {
+        try { showSync((await api(`/api/registries/${r.id}`, { method: 'PATCH', body: json({ username: user.value }) })).sync); loadRegistries(); }
+        catch (err) { status.textContent = err.message; status.className = 'err-text'; }
+      });
+      parts.push(el('small', { textContent: t('settings.registry_username_override') }), user);
+    } else if (r.has_token) {
+      const info = expiryInfo(r.expires);
+      parts.push(el('small', { class: info.cls, textContent: t('settings.token_info', { info: info.text }) }),
+        dateInput(r.expires, async (value) => {
+          await api(`/api/registries/${r.id}`, { method: 'PATCH', body: json({ expires: value }) });
+          loadAll();
+        }));
+    }
+    box.append(el('div', { class: 'row' },
+      el('span', {}, ...parts),
+      el('span', { class: 'actions' },
+        checkButton(`/api/registries/${r.id}/check`, status, () => t('settings.check_ok_registry', { host: r.host })),
+        deleteButton(t('settings.confirm_delete_registry', { name: r.name }), `/api/registries/${r.id}`))));
+  }
+}
+
+$('registry-form').addEventListener('submit', async (e) => {
+  e.preventDefault();
+  try {
+    const r = await api('/api/registries', {
+      method: 'POST',
+      body: json({
+        host: $('registry-host').value, username: $('registry-username').value, token: $('registry-token').value,
+        name: $('registry-name').value, expires: $('registry-expires').value,
+      }),
+    });
+    e.target.reset();
+    toggleForm('registry', false);
+    showSync(r.sync);
+    loadAll();
+  } catch (err) { say($('registry-msg'), err.message); }
+});
+
+// --- Serwery Cloudron
 async function loadServers() {
   const servers = await api('/api/servers');
   const box = $('servers');
   box.textContent = '';
   if (!servers.length) box.textContent = t('settings.no_servers');
   for (const s of servers) {
-    const status = el('small', {}, s.address);
+    const status = el('small', { textContent: s.address });
     const info = expiryInfo(s.expires);
-    const expiry = el('small', { class: info.cls, textContent: t('settings.token_info', { info: info.text }) });
     const kind = el('select', { title: t('settings.server_kind') },
       el('option', { value: 'testowa', textContent: t('kind.testowa') }),
       el('option', { value: 'produkcja', textContent: t('kind.produkcja') }));
     kind.className = 'date';
     kind.value = s.kind;
     kind.addEventListener('change', async () => {
-      await api(`/api/servers/${s.id}`, { method: 'PATCH', body: JSON.stringify({ kind: kind.value }) });
+      await api(`/api/servers/${s.id}`, { method: 'PATCH', body: json({ kind: kind.value }) });
     });
     box.append(el('div', { class: 'row' },
-      el('span', {}, s.name, status, expiry, kind,
+      el('span', {}, s.name, status,
+        el('small', { class: info.cls, textContent: t('settings.token_info', { info: info.text }) }), kind,
         dateInput(s.expires, async (value) => {
-          await api(`/api/servers/${s.id}`, { method: 'PATCH', body: JSON.stringify({ expires: value }) });
+          await api(`/api/servers/${s.id}`, { method: 'PATCH', body: json({ expires: value }) });
           loadAll();
         })),
       el('span', { class: 'actions' },
-        el('button', {
-          class: 'secondary', textContent: t('common.check'),
-          onclick: async () => {
-            status.textContent = t('settings.checking', { address: s.address });
-            try { const r = await api(`/api/servers/${s.id}/check`, { method: 'POST' }); status.textContent = t('settings.check_ok', { address: s.address, user: r.username }); }
-            catch (err) { status.textContent = `${s.address} - ${err.message}`; }
-          },
-        }),
-        el('button', {
-          class: 'danger', textContent: t('common.delete'),
-          onclick: async () => {
-            if (!confirm(t('settings.confirm_delete_server', { name: s.name }))) return;
-            await api(`/api/servers/${s.id}`, { method: 'DELETE' });
-            loadAll();
-          },
-        }))));
+        checkButton(`/api/servers/${s.id}/check`, status, (r) => t('settings.check_ok', { address: s.address, user: r.username })),
+        deleteButton(t('settings.confirm_delete_server', { name: s.name }), `/api/servers/${s.id}`))));
   }
-  return servers;
-}
-
-async function loadAll() {
-  await loadServers();
 }
 
 $('server-form').addEventListener('submit', async (e) => {
@@ -119,38 +199,45 @@ $('server-form').addEventListener('submit', async (e) => {
   try {
     const r = await api('/api/servers', {
       method: 'POST',
-      body: JSON.stringify({ name: $('server-name').value, address: $('server-address').value, token: $('server-token').value, expires: $('server-expires').value, kind: $('server-kind').value }),
+      body: json({
+        name: $('server-name').value, address: $('server-address').value, token: $('server-token').value,
+        expires: $('server-expires').value, kind: $('server-kind').value,
+      }),
     });
     e.target.reset();
-    $('server-form').hidden = true;
-    $('add-server').hidden = false;
+    toggleForm('server', false);
     say($('sync-msg'), t('settings.server_added', { user: r.username }), true);
-    if (r.registry) showRegistry([r.registry]);
+    if (r.registry?.length) showSync(r.registry);
     loadAll();
   } catch (err) { say($('server-msg'), err.message); }
 });
 
-$('add-server').addEventListener('click', () => {
-  $('server-form').hidden = false;
-  $('add-server').hidden = true;
-  $('server-name').focus();
-});
-$('cancel-server').addEventListener('click', () => {
-  $('server-form').reset();
-  $('server-msg').textContent = '';
-  $('server-form').hidden = true;
-  $('add-server').hidden = false;
-});
-
-// --- Ręczna synchronizacja ghcr.io
 $('sync-registry').addEventListener('click', async () => {
   $('sync-msg').textContent = t('settings.syncing');
   try {
-    const r = await api('/api/registry/sync', { method: 'POST', body: JSON.stringify({}) });
+    const r = await api('/api/registry/sync', { method: 'POST', body: json({}) });
     if (!r.registry.length) $('sync-msg').textContent = t('settings.sync_none');
-    else showRegistry(r.registry);
+    else showSync(r.registry);
   } catch (err) { $('sync-msg').textContent = err.message; }
 });
 
-loadGithub();
+// --- Formularze dodawania (pokaż / ukryj)
+function toggleForm(name, show) {
+  $(`${name}-form`).hidden = !show;
+  $(`add-${name}`).hidden = show;
+  if (!show) { $(`${name}-form`).reset(); $(`${name}-msg`).textContent = ''; }
+  if (name === 'account') providerChanged();
+}
+for (const name of ['account', 'registry', 'server']) {
+  $(`add-${name}`).addEventListener('click', () => { toggleForm(name, true); $(`${name}-form`).querySelector('input').focus(); });
+  $(`cancel-${name}`).addEventListener('click', () => toggleForm(name, false));
+}
+
+function loadAll() {
+  loadAccounts();
+  loadRegistries();
+  loadServers();
+}
+
+providerChanged();
 loadAll();

@@ -1,16 +1,16 @@
 import express from 'express';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { openDb } from './db.js';
+import { openDb, migrateSettings } from './db.js';
 import { makeVault } from './crypto.js';
 import { makeAuth } from './auth.js';
 import { makeOidc } from './oidc.js';
 import { settingsRouter } from './settings.js';
-import { makeGithub } from './github.js';
+import { makeGitAccounts } from './git.js';
 import { reposRouter } from './repos.js';
 import { makeDeployer, defaultRunCli } from './deploy.js';
 import { deploymentsRouter } from './deployments.js';
-import { makeRegistrySync } from './registry.js';
+import { makeRegistries } from './registry.js';
 import { i18nMiddleware } from './i18n.js';
 
 const publicDir = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'public');
@@ -18,6 +18,7 @@ const publicDir = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 
 export function createApp(config, log = console, { fetchFn = fetch, runCli = defaultRunCli, oidc = null } = {}) {
   const db = openDb(config.dataDir);
   const vault = makeVault(config.appSecret);
+  if (migrateSettings(db, vault)) log.info('Moved the GitHub token from settings to Git accounts');
   const provider = oidc || makeOidc(config.oidc, log);
   const auth = makeAuth(db, config, provider, log);
 
@@ -43,16 +44,11 @@ export function createApp(config, log = console, { fetchFn = fetch, runCli = def
   app.use('/api', auth.requireSession, auth.requireCsrfHeader);
   app.get('/api/me', (req, res) => res.json({ name: req.user.name, email: req.user.email }));
   app.post('/api/logout', auth.logout);
-  const readSecret = (key) => {
-    const row = db.prepare('SELECT value_enc FROM settings WHERE key = ?').get(key);
-    return row ? vault.decrypt(row.value_enc) : null;
-  };
-  const github = makeGithub({ fetchFn, getToken: () => readSecret('github_token') });
-  const getGithub = () => ({ token: readSecret('github_token'), login: readSecret('github_login') });
-  const deployer = makeDeployer({ db, vault, github, fetchFn, runCli, getGithub });
-  const registry = makeRegistrySync({ db, vault, fetchFn });
-  app.use('/api', settingsRouter({ db, vault, fetchFn, registry, onGithubChange: () => github.clearCache() }));
-  app.use('/api', reposRouter({ db, github, fetchFn, getGithub }));
+  const accounts = makeGitAccounts({ db, vault, fetchFn });
+  const registries = makeRegistries({ db, vault, fetchFn });
+  const deployer = makeDeployer({ db, vault, accounts, registries, fetchFn, runCli });
+  app.use('/api', settingsRouter({ db, vault, fetchFn, accounts, registries }));
+  app.use('/api', reposRouter({ db, accounts, registries }));
   app.use('/api', deploymentsRouter({ db, deployer }));
 
   // Strony statyczne: login.html jest publiczny, reszta ładuje dane przez /api

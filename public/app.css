@@ -77,3 +77,8 @@ select.lang { width:auto; min-height:40px; padding:6px 10px; }
 @media (max-width: 640px) {
   header .nav select.lang { width:100%; min-height:48px; }
 }
+.image-box { margin:8px 0 12px; padding:10px 12px; border-radius:10px; background:var(--card2); }
+.image-box summary { cursor:pointer; }
+.image-box code { word-break:break-all; }
+.repo .account { display:block; }
+.error-list { margin-bottom:10px; }

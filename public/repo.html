@@ -12,7 +12,17 @@
     <div id="alerts"></div>
     <div class="card">
       <h1 id="title" data-i18n="repo.page_title"></h1>
+      <p class="hint"><span data-i18n="repo.account"></span>: <span id="account"></span></p>
       <div id="error" class="error"></div>
+
+      <details class="image-box">
+        <summary><span data-i18n="repo.image"></span>: <code id="image-full"></code></summary>
+        <label for="registry" data-i18n="repo.registry"></label>
+        <select id="registry"></select>
+        <label for="image" data-i18n="repo.image_path"></label>
+        <input id="image" autocomplete="off">
+        <p class="hint" data-i18n="repo.image_hint"></p>
+      </details>
 
       <label for="tag" data-i18n="repo.tag"></label>
       <select id="tag"></select>

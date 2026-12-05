@@ -33,6 +33,16 @@ const fakeFetch = async (url, opts = {}) => {
   }
   if (u.startsWith('https://ghcr.io/v2/przyklad/aplikacja-a/tags/list')) return res(200, { tags: imageTags });
   if (u.startsWith('https://ghcr.io/token')) return res(200, { token: 'ghcr-bearer' });
+  // własny rejestr z logowaniem Basic (robot:reg-sekret)
+  if (u.startsWith('https://registry.example.com/')) {
+    if (auth !== `Basic ${Buffer.from('robot:reg-sekret').toString('base64')}`) {
+      return { ...res(401, {}), headers: new Headers({ 'www-authenticate': 'Basic realm="r"' }) };
+    }
+    if (u === 'https://registry.example.com/v2/') return res(200, {});
+    if (u.includes('/tags/list')) return res(200, { tags: ['5.0.0'] });
+    if (u.includes('/manifests/5.0.0')) return res(200, {});
+    return res(404, {});
+  }
   if (u.startsWith('https://ghcr.io/v2/przyklad/aplikacja-a/manifests/')) return res(ghcrStatus, {});
   if (u === 'https://test.example.com/api/v1/profile') return auth === 'Bearer cl-ok' ? res(200, { username: 'admin' }) : res(401, {});
   if (u === 'https://test.example.com/api/v1/domains') return cloudronDomains === null ? res(500, {}) : res(200, { domains: cloudronDomains.map((domain) => ({ domain })) });
@@ -77,11 +87,13 @@ const waitDone = async (id) => {
   }
   throw new Error('wdrozenie nie skonczylo sie');
 };
-const body = { repo: 'przyklad/aplikacja-a', tag: 'v0.3.1', server_id: null };
+const body = { account_id: null, repo: 'przyklad/aplikacja-a', tag: 'v0.3.1', server_id: null };
 
 test('przygotowanie: GitHub i serwer', async () => {
   reset();
-  assert.equal((await call('PUT', '/api/settings/github', { token: 'gh-ok' })).status, 200);
+  const acc = await call('POST', '/api/git-accounts', { provider: 'github', token: 'gh-ok' });
+  assert.equal(acc.status, 201);
+  body.account_id = (await acc.json()).id;
   const r = await call('POST', '/api/servers', { name: 'Test', address: 'test.example.com', token: 'cl-ok' });
   serverId = (await r.json()).id;
   body.server_id = serverId;
@@ -95,7 +107,7 @@ test('nieznany serwer i brak domeny: wdrożenie odrzucone z czytelnym błędem',
   r = await deploy(body);
   assert.equal(r.status, 409);
   assert.match((await r.json()).error, /domenę/);
-  await call('PUT', `/api/repos/przyklad/aplikacja-a/targets/${serverId}`, { app_domain: 'app-dev.example.com' });
+  await call('PUT', `/api/repo/targets/${serverId}`, { account_id: body.account_id, repo: body.repo, app_domain: 'app-dev.example.com' });
 });
 
 test('niepoprawne dane wejściowe: tag, serwer, repozytorium, nieistniejący tag', async () => {
@@ -104,6 +116,7 @@ test('niepoprawne dane wejściowe: tag, serwer, repozytorium, nieistniejący tag
   assert.equal((await deploy({ ...body, tag: '--image=x' })).status, 400);
   assert.equal((await deploy({ ...body, server_id: 9999 })).status, 404);
   assert.equal((await deploy({ ...body, repo: 'zly' })).status, 400);
+  assert.equal((await deploy({ ...body, account_id: 999 })).status, 404);
   assert.equal((await deploy({ ...body, tag: 'v9.9.9' })).status, 404);
   assert.equal(cliCalls.length, 0);
 });
@@ -167,7 +180,7 @@ test('obraz nie istnieje w ghcr.io: wdrożenie zatrzymane przed CLI', async () =
   reset(); ghcrStatus = 404;
   const row = await waitDone((await (await deploy(body)).json()).id);
   assert.equal(row.status, 'failed');
-  assert.match(row.log, /nie istnieje w ghcr\.io/);
+  assert.match(row.log, /nie istnieje w rejestrze/);
   assert.equal(cliCalls.length, 0);
 });
 
@@ -293,16 +306,34 @@ test('aktualizacja nieistniejącej aplikacji podpowiada przycisk Zainstaluj', as
 
 test('instalacja wymaga pełnej domeny, a zła operacja jest odrzucona', async () => {
   reset();
-  await call('PUT', `/api/repos/przyklad/aplikacja-a/targets/${serverId}`, { app_domain: 'app' });
+  await call('PUT', `/api/repo/targets/${serverId}`, { account_id: body.account_id, repo: body.repo, app_domain: 'app' });
   let r = await deploy({ ...body, action: 'install' });
   assert.equal(r.status, 400);
   assert.match((await r.json()).error, /pełną domenę/);
-  await call('PUT', `/api/repos/przyklad/aplikacja-a/targets/${serverId}`, { app_domain: 'app-dev.example.com' });
+  await call('PUT', `/api/repo/targets/${serverId}`, { account_id: body.account_id, repo: body.repo, app_domain: 'app-dev.example.com' });
   r = await deploy({ ...body, action: 'usun' });
   assert.equal(r.status, 400);
   assert.equal(cliCalls.length, 0);
 });
 
+
+test('wdrożenie z własnego rejestru: obraz z rejestru repozytorium, hasło rejestru ukryte w logu', async () => {
+  reset();
+  cliOutput = 'logowanie robot:reg-sekret\n';
+  const reg = await (await call('POST', '/api/registries', { host: 'registry.example.com', username: 'robot', token: 'reg-sekret' })).json();
+  await call('PUT', '/api/repo/image', { account_id: body.account_id, repo: body.repo, registry_id: reg.id, image: 'zespol/aplikacja' });
+  const r = await deploy({ ...body, tag: '5.0.0' });
+  assert.equal(r.status, 202);
+  const row = await waitDone((await r.json()).id);
+  assert.equal(row.status, 'success');
+  assert.equal(cliCalls[0].args.at(-1), 'registry.example.com/zespol/aplikacja:5.0.0');
+  assert.match(row.log, /registry\.example\.com\/zespol\/aplikacja:5\.0\.0/);
+  assert.ok(!row.log.includes('reg-sekret'));
+  assert.equal(row.account_id, body.account_id);
+  // tag, którego nie ma w tym rejestrze ani w git
+  assert.equal((await deploy({ ...body, tag: '0.4.0' })).status, 404);
+  await call('PUT', '/api/repo/image', { account_id: body.account_id, repo: body.repo, registry_id: null, image: '' });
+});
 
 test('po restarcie wdrożenia w toku dostają status interrupted', async () => {
   app.db.prepare("INSERT INTO deployments(repo, tag, environment, status) VALUES ('a/b', 'v1', 'testowa', 'running')").run();

@@ -7,7 +7,7 @@ export function deploymentsRouter({ db, deployer }) {
   router.post('/deployments', async (req, res) => {
     try {
       const { id } = await deployer.start({
-        repo: req.body?.repo, tag: req.body?.tag, server_id: req.body?.server_id, action: req.body?.action,
+        account_id: req.body?.account_id, repo: req.body?.repo, tag: req.body?.tag, server_id: req.body?.server_id, action: req.body?.action,
       }, req.t);
       res.status(202).json({ id });
     } catch (e) {
@@ -15,11 +15,16 @@ export function deploymentsRouter({ db, deployer }) {
     }
   });
 
+  // Historia (ostatnie 50). Filtr: ?repo=właściciel/nazwa (opcjonalnie &account=id)
   router.get('/deployments', (req, res) => {
-    const repo = typeof req.query.repo === 'string' ? req.query.repo : null;
-    const rows = repo
-      ? db.prepare('SELECT id, repo, tag, environment, action, server_name, app_domain, status, started_at, finished_at FROM deployments WHERE repo = ? ORDER BY id DESC LIMIT 50').all(repo)
-      : db.prepare('SELECT id, repo, tag, environment, action, server_name, app_domain, status, started_at, finished_at FROM deployments ORDER BY id DESC LIMIT 50').all();
+    const cols = `d.id, d.account_id, a.name AS account_name, d.repo, d.tag, d.environment, d.action,
+      d.server_name, d.app_domain, d.status, d.started_at, d.finished_at`;
+    const where = [];
+    const args = [];
+    if (typeof req.query.repo === 'string') { where.push('d.repo = ?'); args.push(req.query.repo); }
+    if (req.query.account !== undefined) { where.push('d.account_id = ?'); args.push(Number(req.query.account)); }
+    const rows = db.prepare(`SELECT ${cols} FROM deployments d LEFT JOIN git_accounts a ON a.id = d.account_id
+      ${where.length ? `WHERE ${where.join(' AND ')}` : ''} ORDER BY d.id DESC LIMIT 50`).all(...args);
     res.json(rows);
   });
 

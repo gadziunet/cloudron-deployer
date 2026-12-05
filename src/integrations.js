@@ -43,26 +43,6 @@ export function normalizeAddress(input) {
   return a.toLowerCase();
 }
 
-export async function verifyGithubToken(fetchFn, token) {
-  let res;
-  try {
-    res = await fetchFn('https://api.github.com/user', {
-      headers: {
-        Authorization: `Bearer ${token}`,
-        Accept: 'application/vnd.github+json',
-        'User-Agent': 'cloudron-deployer',
-      },
-      signal: AbortSignal.timeout(TIMEOUT_MS),
-    });
-  } catch {
-    throw new UserError('errors.github_unreachable', 502);
-  }
-  if (res.status === 401) throw new UserError('errors.github_token_bad');
-  if (!res.ok) throw new UserError('errors.github_status', 502, { status: res.status });
-  const data = await res.json();
-  return { login: data.login };
-}
-
 // Zapytanie do API Cloudrona. Najpierw token w nagłówku, a gdy serwer odpowie 401,
 // ponownie tak jak robi to Cloudron CLI (access_token w adresie).
 export async function cloudronRequest(fetchFn, address, token, apiPath, { method = 'GET', body } = {}) {

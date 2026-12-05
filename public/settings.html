@@ -10,19 +10,59 @@
   <header></header>
   <main>
     <section class="card">
-      <h1>GitHub</h1>
-      <div id="github-status" data-i18n="common.loading"></div>
-      <form id="github-form">
-        <label for="github-token" data-i18n="settings.github_token"></label>
-        <input id="github-token" type="password" autocomplete="off" required>
-        <label for="github-username" data-i18n="settings.github_user"></label>
-        <input id="github-username" autocomplete="off" data-i18n-placeholder="settings.github_user_ph">
-        <p class="hint" data-i18n="settings.github_registry_hint"></p>
-        <label for="github-expires" data-i18n="settings.expires_optional"></label>
-        <input id="github-expires" type="date">
-        <p class="hint" data-i18n="settings.github_scopes"></p>
-        <button type="submit" data-i18n="settings.save_token"></button>
-        <div id="github-msg" class="error"></div>
+      <h1 data-i18n="settings.accounts"></h1>
+      <div id="accounts" data-i18n="common.loading"></div>
+      <div class="actions">
+        <button id="add-account" type="button" data-i18n="settings.add_account"></button>
+      </div>
+      <div id="account-msg-top" class="hint"></div>
+      <form id="account-form" class="inline-form" hidden>
+        <label for="account-provider" data-i18n="settings.provider"></label>
+        <select id="account-provider">
+          <option value="github">GitHub</option>
+        </select>
+        <label for="account-url" data-i18n="settings.account_url"></label>
+        <input id="account-url" autocomplete="off" placeholder="https://github.com">
+        <p class="hint" id="account-url-hint"></p>
+        <label for="account-token" data-i18n="settings.account_token"></label>
+        <input id="account-token" type="password" autocomplete="off" required>
+        <p class="hint" id="account-token-hint"></p>
+        <label for="account-name" data-i18n="settings.name_optional"></label>
+        <input id="account-name" autocomplete="off" maxlength="60">
+        <label for="account-expires" data-i18n="settings.expires_optional"></label>
+        <input id="account-expires" type="date">
+        <div class="actions">
+          <button type="submit" data-i18n="settings.save_account"></button>
+          <button type="button" id="cancel-account" class="secondary" data-i18n="common.cancel"></button>
+        </div>
+        <div id="account-msg" class="error"></div>
+      </form>
+    </section>
+
+    <section class="card">
+      <h1 data-i18n="settings.registries"></h1>
+      <p class="hint" data-i18n="settings.registries_hint"></p>
+      <div id="registries" data-i18n="common.loading"></div>
+      <div class="actions">
+        <button id="add-registry" type="button" data-i18n="settings.add_registry"></button>
+      </div>
+      <form id="registry-form" class="inline-form" hidden>
+        <label for="registry-host" data-i18n="settings.registry_host"></label>
+        <input id="registry-host" autocomplete="off" required placeholder="registry.example.com">
+        <label for="registry-username" data-i18n="settings.registry_username"></label>
+        <input id="registry-username" autocomplete="off">
+        <label for="registry-token" data-i18n="settings.registry_token"></label>
+        <input id="registry-token" type="password" autocomplete="off">
+        <p class="hint" data-i18n="settings.registry_token_hint"></p>
+        <label for="registry-name" data-i18n="settings.name_optional"></label>
+        <input id="registry-name" autocomplete="off" maxlength="60">
+        <label for="registry-expires" data-i18n="settings.expires_optional"></label>
+        <input id="registry-expires" type="date">
+        <div class="actions">
+          <button type="submit" data-i18n="settings.save_registry"></button>
+          <button type="button" id="cancel-registry" class="secondary" data-i18n="common.cancel"></button>
+        </div>
+        <div id="registry-msg" class="error"></div>
       </form>
     </section>
 
@@ -56,7 +96,6 @@
         <div id="server-msg" class="error"></div>
       </form>
     </section>
-
   </main>
   <script type="module" src="/settings.js"></script>
 </body>
