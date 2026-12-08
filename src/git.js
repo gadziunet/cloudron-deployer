@@ -8,8 +8,13 @@ const TTL_MS = 30_000;
 const TIMEOUT_MS = 15_000;
 const SEGMENT = /^[A-Za-z0-9._-]{1,100}$/;
 
+const hostOf = (url) => new URL(url).host;
+
 export const PROVIDERS = {
   github: { defaultUrl: 'https://github.com', registryHost: () => 'ghcr.io', maxDepth: 2 },
+  // Gitea i Forgejo: rejestr obrazów pod adresem samego serwera (host/właściciel/obraz)
+  gitea: { defaultUrl: null, registryHost: hostOf, maxDepth: 2 },
+  forgejo: { defaultUrl: null, registryHost: hostOf, maxDepth: 2 },
 };
 
 // Sprawdza ścieżkę repozytorium (zwraca ją albo rzuca błąd)
@@ -24,6 +29,7 @@ export function checkRepoPath(repo, maxDepth = 2) {
 // Adres serwisu: https://github.com albo własny serwer (np. https://git.example.com)
 export function normalizeUrl(input, fallback) {
   const raw = String(input || fallback || '').trim().replace(/\/+$/, '');
+  if (!raw) throw new UserError('errors.give_url');
   let url;
   try { url = new URL(raw); } catch { throw new UserError('errors.bad_url'); }
   if (!['https:', 'http:'].includes(url.protocol) || url.username || url.password || url.search || url.hash) {
@@ -32,13 +38,10 @@ export function normalizeUrl(input, fallback) {
   return `${url.protocol}//${url.host}${url.pathname.replace(/\/+$/, '')}`;
 }
 
-const githubApi = (url) => (url === 'https://github.com' ? 'https://api.github.com' : `${url}/api/v3`);
-
-function makeGithubClient({ url, token, fetchFn }) {
-  const api = githubApi(url);
+// Wspólne zapytania GET do API dostawcy: cache JSON na 30 s i błędy przetłumaczone na UserError
+function makeApi({ url, api, headers, rawAccept, fetchFn }) {
   const cache = new Map();
-
-  async function get(path, { raw = false } = {}) {
+  return async function get(path, { raw = false } = {}) {
     if (!raw) {
       const hit = cache.get(path);
       if (hit && Date.now() - hit.at < TTL_MS) return hit.data;
@@ -46,11 +49,7 @@ function makeGithubClient({ url, token, fetchFn }) {
     let res;
     try {
       res = await fetchFn(`${api}${path}`, {
-        headers: {
-          Authorization: `Bearer ${token}`,
-          Accept: raw ? 'application/vnd.github.raw+json' : 'application/vnd.github+json',
-          'User-Agent': 'cloudron-deployer',
-        },
+        headers: { ...headers, Accept: raw ? rawAccept : 'application/json', 'User-Agent': 'cloudron-deployer' },
         signal: AbortSignal.timeout(TIMEOUT_MS),
       });
     } catch {
@@ -64,7 +63,19 @@ function makeGithubClient({ url, token, fetchFn }) {
     const data = await res.json();
     cache.set(path, { at: Date.now(), data });
     return data;
-  }
+  };
+}
+
+const encodePath = (p) => p.split('/').map(encodeURIComponent).join('/');
+
+const githubApi = (url) => (url === 'https://github.com' ? 'https://api.github.com' : `${url}/api/v3`);
+
+function makeGithubClient({ url, token, fetchFn }) {
+  const get = makeApi({
+    url, api: githubApi(url), fetchFn,
+    headers: { Authorization: `Bearer ${token}`, 'X-GitHub-Api-Version': '2022-11-28' },
+    rawAccept: 'application/vnd.github.raw+json',
+  });
 
   const split = (repo) => checkRepoPath(repo, 2).split('/').map(encodeURIComponent).join('/');
 
@@ -96,14 +107,62 @@ function makeGithubClient({ url, token, fetchFn }) {
 
     // Plik z repozytorium (tekst). ref pusty = domyślna gałąź
     async getFile(repo, filePath, ref) {
-      const encodedPath = filePath.split('/').map(encodeURIComponent).join('/');
       const query = ref ? `?ref=${encodeURIComponent(ref)}` : '';
-      return get(`/repos/${split(repo)}/contents/${encodedPath}${query}`, { raw: true });
+      return get(`/repos/${split(repo)}/contents/${encodePath(filePath)}${query}`, { raw: true });
     },
   };
 }
 
-const CLIENTS = { github: makeGithubClient };
+// Gitea i Forgejo mają to samo API (/api/v1). Token w nagłówku "Authorization: token ...".
+const PAGE = 50; // domyślny limit wyników na stronę w Gitea/Forgejo
+
+function makeGiteaClient({ url, token, fetchFn }) {
+  const get = makeApi({
+    url, api: `${url}/api/v1`, fetchFn,
+    headers: { Authorization: `token ${token}` },
+    rawAccept: '*/*',
+  });
+  const split = (repo) => encodePath(checkRepoPath(repo, 2));
+
+  return {
+    async verify() {
+      const data = await get('/user');
+      return { login: String(data.login || data.username || '') };
+    },
+
+    async listRepos() {
+      const all = [];
+      for (let page = 1; page <= 20; page++) {
+        const chunk = await get(`/user/repos?limit=${PAGE}&page=${page}`);
+        all.push(...chunk);
+        if (chunk.length < PAGE) break;
+      }
+      return all.filter((r) => !r.archived).map((r) => ({
+        full_name: r.full_name,
+        description: r.description || '',
+        private: !!r.private,
+        pushed_at: r.updated_at,
+      }));
+    },
+
+    async listTagNames(repo) {
+      const names = [];
+      for (let page = 1; page <= 4; page++) {
+        const chunk = await get(`/repos/${split(repo)}/tags?limit=${PAGE}&page=${page}`);
+        names.push(...chunk.map((t) => t.name));
+        if (chunk.length < PAGE) break;
+      }
+      return names;
+    },
+
+    async getFile(repo, filePath, ref) {
+      const query = ref ? `?ref=${encodeURIComponent(ref)}` : '';
+      return get(`/repos/${split(repo)}/raw/${encodePath(filePath)}${query}`, { raw: true });
+    },
+  };
+}
+
+const CLIENTS = { github: makeGithubClient, gitea: makeGiteaClient, forgejo: makeGiteaClient };
 
 export function makeGitClient({ provider, url, token, fetchFn }) {
   const make = CLIENTS[provider];

@@ -107,7 +107,7 @@
   "settings.accounts": "Git accounts",
   "settings.add_account": "+ Add Git account",
   "settings.provider": "Provider",
-  "settings.account_url": "Address (optional)",
+  "settings.account_url": "Address",
   "settings.account_url_hint": "Leave empty for {url}. For your own server enter its address, e.g. https://git.example.com.",
   "settings.account_token": "Access token",
   "settings.token_hint_github": "GitHub token with read access to repositories (Contents, Metadata) and packages (read:packages). The token is also used for ghcr.io.",
@@ -134,6 +134,8 @@
   "settings.registry_username_override": "Registry user (when different from the account, e.g. an organization):",
   "settings.check_ok_registry": "{host} - login OK",
   "settings.confirm_delete_registry": "Delete registry {name}?",
+  "settings.account_url_hint_required": "Address of your server, e.g. https://git.example.com. The image registry at the same address is added automatically.",
+  "settings.token_hint_gitea": "Token with the scopes read:user, read:repository and read:package. The same token is used to log in to the registry of this server.",
 
   "alerts.subject_server": "Token of server {name}",
   "alerts.expired": "{subject} expired on {date}",
@@ -203,6 +205,7 @@
   "errors.bad_username": "Invalid username",
   "errors.bad_image": "Invalid image path (e.g. owner/name)",
   "errors.no_registry": "Choose an image registry for this repository",
+  "errors.give_url": "Enter the server address (e.g. https://git.example.com)",
 
   "log.start_update": "Deploying {repo}:{tag} -> server {server} ({kind}), {domain}",
   "log.start_install": "Installing {repo}:{tag} -> server {server} ({kind}), {domain}",

@@ -7,8 +7,10 @@ Stan: wersja 2.0 w budowie (gałąź `v2`), plan w [PLAN.md](PLAN.md).
 
 W ustawieniach dodajesz:
 
-- **Konta Git** (na razie GitHub, takze GitHub Enterprise pod wlasnym adresem). Mozna miec kilka kont naraz.
-  Dla GitHub automatycznie powstaje rejestr `ghcr.io` z tokenem tego konta.
+- **Konta Git**: GitHub (takze GitHub Enterprise pod wlasnym adresem), Forgejo i Gitea. Mozna miec kilka kont naraz.
+  Dla GitHub automatycznie powstaje rejestr `ghcr.io`, a dla Forgejo/Gitea rejestr pod adresem serwera
+  (np. `git.example.com`), oba z tokenem konta.
+  Token Forgejo/Gitea: uprawnienia `read:user`, `read:repository`, `read:package`.
 - **Rejestry obrazow** zgodne z Docker Registry v2 (np. Docker Registry na Cloudronie, Harbor):
   adres, uzytkownik i haslo/token. Rejestr bez logowania tez mozna dodac.
 - **Serwery Cloudron.**

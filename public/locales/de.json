@@ -107,7 +107,7 @@
   "settings.accounts": "Git-Konten",
   "settings.add_account": "+ Git-Konto hinzufügen",
   "settings.provider": "Anbieter",
-  "settings.account_url": "Adresse (optional)",
+  "settings.account_url": "Adresse",
   "settings.account_url_hint": "Leer lassen für {url}. Für einen eigenen Server dessen Adresse eingeben, z. B. https://git.example.com.",
   "settings.account_token": "Zugriffstoken",
   "settings.token_hint_github": "GitHub-Token mit Lesezugriff auf Repositorys (Contents, Metadata) und Pakete (read:packages). Der Token wird auch für ghcr.io verwendet.",
@@ -134,6 +134,8 @@
   "settings.registry_username_override": "Registry-Benutzer (wenn anders als das Konto, z. B. eine Organisation):",
   "settings.check_ok_registry": "{host} - Anmeldung OK",
   "settings.confirm_delete_registry": "Registry {name} löschen?",
+  "settings.account_url_hint_required": "Adresse deines Servers, z. B. https://git.example.com. Die Image-Registry unter derselben Adresse wird automatisch hinzugefügt.",
+  "settings.token_hint_gitea": "Token mit den Berechtigungen read:user, read:repository und read:package. Derselbe Token wird für die Anmeldung an der Registry dieses Servers verwendet.",
 
   "alerts.subject_server": "Token des Servers {name}",
   "alerts.expired": "{subject} ist am {date} abgelaufen",
@@ -203,6 +205,7 @@
   "errors.bad_username": "Ungültiger Benutzername",
   "errors.bad_image": "Ungültiger Image-Pfad (z. B. besitzer/name)",
   "errors.no_registry": "Wähle eine Image-Registry für dieses Repository",
+  "errors.give_url": "Gib die Serveradresse ein (z. B. https://git.example.com)",
 
   "log.start_update": "Deploy von {repo}:{tag} -> Server {server} ({kind}), {domain}",
   "log.start_install": "Installation von {repo}:{tag} -> Server {server} ({kind}), {domain}",

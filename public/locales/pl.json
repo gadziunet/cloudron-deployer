@@ -107,7 +107,7 @@
   "settings.accounts": "Konta Git",
   "settings.add_account": "+ Dodaj konto Git",
   "settings.provider": "Dostawca",
-  "settings.account_url": "Adres (opcjonalnie)",
+  "settings.account_url": "Adres",
   "settings.account_url_hint": "Zostaw puste dla {url}. Dla własnego serwera wpisz jego adres, np. https://git.example.com.",
   "settings.account_token": "Token dostępu",
   "settings.token_hint_github": "Token GitHub z odczytem repozytoriów (Contents, Metadata) i pakietów (read:packages). Ten sam token służy do ghcr.io.",
@@ -134,6 +134,8 @@
   "settings.registry_username_override": "Użytkownik rejestru (gdy inny niż konto, np. organizacja):",
   "settings.check_ok_registry": "{host} - logowanie OK",
   "settings.confirm_delete_registry": "Usunąć rejestr {name}?",
+  "settings.account_url_hint_required": "Adres Twojego serwera, np. https://git.example.com. Rejestr obrazów pod tym samym adresem doda się sam.",
+  "settings.token_hint_gitea": "Token z uprawnieniami read:user, read:repository i read:package. Ten sam token służy do logowania do rejestru tego serwera.",
 
   "alerts.subject_server": "Token serwera {name}",
   "alerts.expired": "{subject} wygasł {date}",
@@ -203,6 +205,7 @@
   "errors.bad_username": "Niepoprawna nazwa użytkownika",
   "errors.bad_image": "Niepoprawna ścieżka obrazu (np. właściciel/nazwa)",
   "errors.no_registry": "Wybierz rejestr obrazów dla tego repozytorium",
+  "errors.give_url": "Podaj adres serwera (np. https://git.example.com)",
 
   "log.start_update": "Wdrażanie {repo}:{tag} -> serwer {server} ({kind}), {domain}",
   "log.start_install": "Instalacja {repo}:{tag} -> serwer {server} ({kind}), {domain}",

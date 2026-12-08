@@ -45,12 +45,17 @@ function deleteButton(question, path) {
 
 // --- Konta Git
 const PROVIDER_INFO = {
-  github: { url: 'https://github.com', tokenHint: 'settings.token_hint_github' },
+  github: { name: 'GitHub', url: 'https://github.com', tokenHint: 'settings.token_hint_github' },
+  forgejo: { name: 'Forgejo', url: null, tokenHint: 'settings.token_hint_gitea' },
+  gitea: { name: 'Gitea', url: null, tokenHint: 'settings.token_hint_gitea' },
 };
 function providerChanged() {
   const info = PROVIDER_INFO[$('account-provider').value];
-  $('account-url').placeholder = info.url;
-  $('account-url-hint').textContent = t('settings.account_url_hint', { url: info.url });
+  $('account-url').placeholder = info.url || 'https://git.example.com';
+  $('account-url').required = !info.url;
+  $('account-url-hint').textContent = info.url
+    ? t('settings.account_url_hint', { url: info.url })
+    : t('settings.account_url_hint_required');
   $('account-token-hint').textContent = t(info.tokenHint);
 }
 $('account-provider').addEventListener('change', providerChanged);
@@ -61,7 +66,7 @@ async function loadAccounts() {
   box.textContent = '';
   if (!list.length) box.textContent = t('settings.no_accounts');
   for (const a of list) {
-    const status = el('small', { textContent: `${a.provider} · ${a.url} · ${a.login}` });
+    const status = el('small', { textContent: `${PROVIDER_INFO[a.provider]?.name || a.provider} · ${a.url} · ${a.login}` });
     const info = expiryInfo(a.expires);
     const tokenInput = el('input', { type: 'password', autocomplete: 'off', placeholder: t('settings.new_token') });
     tokenInput.className = 'date';
