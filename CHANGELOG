@@ -4,3 +4,4 @@
 * User interface in English, Polish and German
 * Several Git accounts and image registries, registry and image path per repository
 * Forgejo and Gitea accounts with their built-in container registry
+* Fix: Cloudron backups of the database (sqlite3 added to the image)

@@ -213,3 +213,9 @@ test('manifest Cloudron: wymagane pola publikacji i dodatki', () => {
   assert.deepEqual(m.addons.localstorage.sqlite.paths, ['/app/data/wdrazacz.db']);
   assert.equal(m.healthCheckPath, '/healthz');
 });
+
+test('obraz ma sqlite3, bo Cloudron robi nim kopię bazy (dodatek localstorage.sqlite)', () => {
+  const m = JSON.parse(fs.readFileSync(new URL('../CloudronManifest.json', import.meta.url), 'utf8'));
+  const dockerfile = fs.readFileSync(new URL('../Dockerfile', import.meta.url), 'utf8');
+  if (m.addons.localstorage?.sqlite) assert.match(dockerfile, /apt-get install[^\n]*\bsqlite3\b/);
+});
