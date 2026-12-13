@@ -5,8 +5,8 @@ jako pakiet społeczności Cloudron (`CloudronVersions.json`) albo przez Docker 
 
 ## Etapy
 
-1. **Logowanie OIDC** - bez logowania hasłem. Każdy zalogowany ma pełny dostęp.
-   W Docker Compose opcjonalne ograniczenie do wybranych e-maili lub grup.
+1. **Logowanie** - w Cloudronie przez OIDC (każdy zalogowany ma pełny dostęp),
+   w Docker Compose jedno konto z loginem i hasłem (`ADMIN_USERNAME`, `ADMIN_PASSWORD` przy pierwszym starcie).
 2. **Pakiet społeczności Cloudron** - `CloudronManifest.json` z dodatkami `oidc` i `localstorage`,
    `APP_SECRET` tworzony automatycznie, `CloudronVersions.json` w repozytorium, publiczny obraz
    na ghcr.io, wydania najpierw jako `testing`, potem `published`.

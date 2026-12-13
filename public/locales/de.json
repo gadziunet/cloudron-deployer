@@ -36,6 +36,9 @@
   "login.err.forbidden": "Dieses Konto hat keinen Zugriff auf die App.",
   "login.err.provider": "Keine Verbindung zum Anmeldedienst. Bitte erneut versuchen.",
   "login.err.state": "Die Anmeldung ist abgelaufen oder wurde unterbrochen. Bitte erneut versuchen.",
+  "login.username": "Benutzername",
+  "login.password": "Passwort",
+  "login.submit": "Anmelden",
 
   "index.search": "Suchen...",
   "index.empty": "Keine Repositorys.",
@@ -136,6 +139,12 @@
   "settings.confirm_delete_registry": "Registry {name} löschen?",
   "settings.account_url_hint_required": "Adresse deines Servers, z. B. https://git.example.com. Die Image-Registry unter derselben Adresse wird automatisch hinzugefügt.",
   "settings.token_hint_gitea": "Token mit den Berechtigungen read:user, read:repository und read:package. Derselbe Token wird für die Anmeldung an der Registry dieses Servers verwendet.",
+  "settings.password_title": "Passwort ändern",
+  "settings.password_current": "Aktuelles Passwort",
+  "settings.password_new": "Neues Passwort (mindestens {min} Zeichen)",
+  "settings.password_repeat": "Neues Passwort wiederholen",
+  "settings.password_save": "Passwort ändern",
+  "settings.password_mismatch": "Die neuen Passwörter stimmen nicht überein.",
 
   "alerts.subject_server": "Token des Servers {name}",
   "alerts.expired": "{subject} ist am {date} abgelaufen",
@@ -206,6 +215,10 @@
   "errors.bad_image": "Ungültiger Image-Pfad (z. B. besitzer/name)",
   "errors.no_registry": "Wähle eine Image-Registry für dieses Repository",
   "errors.give_url": "Gib die Serveradresse ein (z. B. https://git.example.com)",
+  "errors.bad_credentials": "Falscher Benutzername oder falsches Passwort.",
+  "errors.too_many_attempts": "Zu viele Fehlversuche. Versuche es in 15 Minuten erneut.",
+  "errors.password_short": "Das Passwort muss mindestens {min} Zeichen lang sein.",
+  "errors.bad_current_password": "Das aktuelle Passwort ist falsch.",
 
   "log.start_update": "Deploy von {repo}:{tag} -> Server {server} ({kind}), {domain}",
   "log.start_install": "Installation von {repo}:{tag} -> Server {server} ({kind}), {domain}",

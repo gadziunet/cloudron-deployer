@@ -244,5 +244,18 @@ function loadAll() {
   loadServers();
 }
 
+// --- Zmiana hasła (tylko logowanie hasłem, poza Cloudronem). Po zmianie trzeba zalogować się ponownie.
+const MIN_PASSWORD = 10;
+$('password-new-label').textContent = t('settings.password_new', { min: MIN_PASSWORD });
+api('/api/me').then((me) => { $('password-card').hidden = me.authMode !== 'password'; }).catch(() => {});
+$('password-form').addEventListener('submit', async (e) => {
+  e.preventDefault();
+  if ($('password-new').value !== $('password-repeat').value) return say($('password-msg'), t('settings.password_mismatch'));
+  try {
+    await api('/api/password', { method: 'POST', body: json({ current: $('password-current').value, next: $('password-new').value }) });
+    location.href = '/';
+  } catch (err) { say($('password-msg'), err.message); }
+});
+
 providerChanged();
 loadAll();

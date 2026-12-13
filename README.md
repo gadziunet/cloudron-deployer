@@ -1,6 +1,7 @@
 # cloudron-deployer
 
-Aplikacja do wdrazania obrazow Docker na serwery Cloudron. Logowanie przez OIDC.
+Aplikacja do wdrazania obrazow Docker na serwery Cloudron. Logowanie: w Cloudronie przez OIDC,
+w Docker Compose loginem i haslem.
 Stan: wersja 2.0 w budowie (gałąź `v2`), plan w [PLAN.md](PLAN.md).
 
 ## Konta Git i rejestry obrazow
@@ -30,23 +31,33 @@ Interfejs, komunikaty bledow i log wdrozenia: angielski, polski, niemiecki. Jezy
 sam z ustawien przegladarki, mozna go zmienic w menu. Tlumaczenia sa w `public/locales/*.json`
 (nowy jezyk = nowy plik + wpis w `LANGS` w `src/i18n.js` i `public/i18n.js`).
 
-## Logowanie (OIDC)
+## Logowanie
 
-Aplikacja nie ma wlasnych hasel. Logujesz sie u dostawcy OIDC (Authentik, Pocket ID, Keycloak,
-Authelia, Cloudron itp.). Kazdy zalogowany uzytkownik ma pelny dostep.
+Tryb logowania aplikacja wybiera sama:
 
-U dostawcy utworz klienta (aplikacje) typu "confidential" z adresem powrotu:
+- **Cloudron** - logowanie przez Cloudron (OIDC), bez wlasnych hasel. Kazdy zalogowany uzytkownik
+  ma pelny dostep. Kto ma dostep, ustawiasz w Cloudronie w ustawieniach aplikacji (Access Control).
+- **Docker Compose** - jedno konto z loginem i haslem.
 
-    https://deployer.example.com/auth/callback
+### Konto w Docker Compose
 
-czyli `APP_URL` + `/auth/callback`. Wymagane zakresy: `openid profile email`.
+Konto zaklada sie przy pierwszym starcie z pliku `.env`:
 
-Ograniczenie dostepu (opcjonalnie, po przecinku):
+    ADMIN_USERNAME=admin
+    ADMIN_PASSWORD=dlugie-mocne-haslo
 
-- `OIDC_ALLOWED_EMAILS` - tylko te adresy e-mail,
-- `OIDC_ALLOWED_GROUPS` - tylko czlonkowie tych grup (aplikacja prosi wtedy tez o zakres `groups`).
+Puste `ADMIN_PASSWORD` = haslo wygenerowane i wypisane w logach kontenera (`docker logs cloudron-deployer`).
+Te zmienne dzialaja tylko przy pierwszym starcie. Pozniej haslo zmieniasz w Ustawieniach
+("Zmiana hasla", min. 10 znakow), a po pierwszym logowaniu mozesz usunac `ADMIN_PASSWORD` z `.env`.
 
-Puste oba = wchodzi kazdy, kto zaloguje sie u dostawcy. Przy publicznym dostawcy ustaw ograniczenie.
+5 blednych prob logowania z jednego adresu blokuje logowanie na 15 minut.
+
+Zapomniane haslo:
+
+    docker exec -u node cloudron-deployer node src/reset-password.js            # nowe haslo w odpowiedzi
+    docker exec -u node cloudron-deployer node src/reset-password.js NoweHaslo  # wlasne haslo
+
+Po zmianie lub resecie hasla wszystkie sesje sa wylogowane.
 
 ## Instalacja w Cloudronie (pakiet spolecznosci)
 
@@ -56,8 +67,7 @@ Wymaga Cloudrona 9.1 lub nowszego. W Cloudronie: App Store -> Community -> wklej
 
 albo z terminala: `cloudron install --versions-url <adres wyzej>`.
 
-Logowanie przez Cloudron (OIDC) dziala od razu. Kto ma dostep, ustawiasz w Cloudronie
-w ustawieniach aplikacji (Access Control). Klucz szyfrowania tworzy sie sam w `/app/data`.
+Logowanie przez Cloudron (OIDC) dziala od razu. Klucz szyfrowania tworzy sie sam w `/app/data`.
 
 ### Wydania (dla autora)
 
@@ -71,7 +81,7 @@ wiadomosc po instalacji: `POSTINSTALL.md`.
 
 ## Docker Compose
 
-    cp .env.example .env      # uzupelnij APP_URL i dane OIDC (APP_SECRET zalecany)
+    cp .env.example .env      # uzupelnij ADMIN_USERNAME i ADMIN_PASSWORD (APP_SECRET zalecany)
     docker compose up -d
 
 Obraz (`ghcr.io/gadziunet/cloudron-deployer`) buduje GitHub Actions: tag `edge` to ostatni commit z `main`,
@@ -88,17 +98,16 @@ Budowanie lokalnie zamiast pobierania: `docker build -t cloudron-deployer .` i w
 | Zmienna | Opis |
 |---|---|
 | `APP_SECRET` | klucz do szyfrowania tokenow w bazie (min. 16 znakow); zmiana uniewaznia zapisane tokeny. Bez niego klucz tworzy sie sam w pliku `app_secret` w katalogu danych |
-| `APP_URL` | publiczny adres aplikacji, np. `https://deployer.example.com` |
-| `OIDC_ISSUER`, `OIDC_CLIENT_ID`, `OIDC_CLIENT_SECRET` | dane klienta OIDC |
-| `OIDC_PROVIDER_NAME` | nazwa na przycisku logowania (domyslnie `OIDC`) |
-| `OIDC_ALLOWED_EMAILS`, `OIDC_ALLOWED_GROUPS` | ograniczenie dostepu (opcjonalnie) |
-| `OIDC_SCOPES` | zakresy (domyslnie `openid profile email`) |
+| `ADMIN_USERNAME` | login konta, zakladanego przy pierwszym starcie (domyslnie `admin`) |
+| `ADMIN_PASSWORD` | haslo tego konta, tylko przy pierwszym starcie; puste = wygenerowane i wypisane w logach |
+| `APP_URL` | publiczny adres aplikacji, np. `https://deployer.example.com` (opcjonalnie, wlacza ciasteczko Secure dla https://) |
 | `SECURE_COOKIE` | domyslnie `true`, gdy `APP_URL` to https:// |
 | `SESSION_MINUTES` | wygasanie sesji po bezczynnosci (domyslnie 120) |
 | `DEFAULT_LANGUAGE` | jezyk, gdy przegladarka nie podaje obslugiwanego: `en` (domyslnie), `pl`, `de` |
 
 Przejscie z wersji 1.x: przy pierwszym starcie stare konto `admin` i sesje sa usuwane,
-ustawienia, serwery i historia zostaja. `ADMIN_PASSWORD` nie jest juz uzywane.
+ustawienia, serwery i historia zostaja. W Docker Compose konto zaklada sie na nowo
+z `ADMIN_USERNAME` i `ADMIN_PASSWORD`.
 
 ## Aktualizacja i instalacja
 

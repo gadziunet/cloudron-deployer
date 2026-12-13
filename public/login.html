@@ -13,7 +13,16 @@
         <h1>Cloudron Deployer</h1>
         <span id="lang"></span>
       </div>
-      <a id="login" class="button" href="/auth/login"></a>
+      <a id="login" class="button" href="/auth/login" hidden></a>
+      <form id="password-form" hidden>
+        <label for="username" data-i18n="login.username"></label>
+        <input id="username" autocomplete="username" required>
+        <label for="password" data-i18n="login.password"></label>
+        <input id="password" type="password" autocomplete="current-password" required>
+        <div class="actions">
+          <button type="submit" data-i18n="login.submit"></button>
+        </div>
+      </form>
       <div id="error" class="error"></div>
     </div>
   </main>

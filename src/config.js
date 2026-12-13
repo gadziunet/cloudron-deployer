@@ -10,6 +10,13 @@ export function loadConfig(env = process.env) {
   const allowedGroups = list(env.OIDC_ALLOWED_GROUPS);
   const defaultScopes = allowedGroups.length ? 'openid profile email groups' : 'openid profile email';
   return {
+    // Tryb logowania: w Cloudronie OIDC (dodatek "oidc"), poza Cloudronem (Docker Compose) login i hasło
+    authMode: env.CLOUDRON_APP_ORIGIN ? 'oidc' : 'password',
+    // Konto zakładane przy pierwszym starcie w trybie hasła (puste hasło = wygenerowane i wypisane w logach)
+    admin: {
+      username: String(env.ADMIN_USERNAME || 'admin').trim(),
+      password: env.ADMIN_PASSWORD || '',
+    },
     port: Number(env.PORT || 3000),
     // Język, gdy przeglądarka nie podaje obsługiwanego (en, pl, de)
     defaultLanguage: env.DEFAULT_LANGUAGE || 'en',
@@ -37,6 +44,10 @@ export function loadConfig(env = process.env) {
 export function missingConfig(config) {
   const missing = [];
   if (!config.appSecret || config.appSecret.length < 16) missing.push('APP_SECRET (at least 16 characters)');
+  if (config.authMode === 'password') {
+    if (!/^[A-Za-z0-9._@-]{1,64}$/.test(config.admin.username)) missing.push('ADMIN_USERNAME (letters, digits, . _ @ -)');
+    return missing;
+  }
   if (!config.publicUrl) missing.push('APP_URL (public address of the app, e.g. https://deployer.example.com)');
   if (!config.oidc.issuer) missing.push('OIDC_ISSUER');
   if (!config.oidc.clientId) missing.push('OIDC_CLIENT_ID');

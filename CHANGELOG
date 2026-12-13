@@ -1,5 +1,5 @@
 [2.0.0]
-* Login with OIDC (Cloudron login when installed on Cloudron), password login removed
+* Login: Cloudron (OIDC) when installed on Cloudron, one account with username and password in Docker Compose
 * Cloudron community package
 * User interface in English, Polish and German
 * Several Git accounts and image registries, registry and image path per repository

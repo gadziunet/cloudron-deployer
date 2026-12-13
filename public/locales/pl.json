@@ -36,6 +36,9 @@
   "login.err.forbidden": "To konto nie ma dostępu do aplikacji.",
   "login.err.provider": "Nie udało się połączyć z dostawcą logowania. Spróbuj ponownie.",
   "login.err.state": "Logowanie wygasło albo zostało przerwane. Spróbuj ponownie.",
+  "login.username": "Login",
+  "login.password": "Hasło",
+  "login.submit": "Zaloguj",
 
   "index.search": "Szukaj...",
   "index.empty": "Brak repozytoriów.",
@@ -136,6 +139,12 @@
   "settings.confirm_delete_registry": "Usunąć rejestr {name}?",
   "settings.account_url_hint_required": "Adres Twojego serwera, np. https://git.example.com. Rejestr obrazów pod tym samym adresem doda się sam.",
   "settings.token_hint_gitea": "Token z uprawnieniami read:user, read:repository i read:package. Ten sam token służy do logowania do rejestru tego serwera.",
+  "settings.password_title": "Zmiana hasła",
+  "settings.password_current": "Obecne hasło",
+  "settings.password_new": "Nowe hasło (min. {min} znaków)",
+  "settings.password_repeat": "Powtórz nowe hasło",
+  "settings.password_save": "Zmień hasło",
+  "settings.password_mismatch": "Nowe hasła nie są takie same.",
 
   "alerts.subject_server": "Token serwera {name}",
   "alerts.expired": "{subject} wygasł {date}",
@@ -206,6 +215,10 @@
   "errors.bad_image": "Niepoprawna ścieżka obrazu (np. właściciel/nazwa)",
   "errors.no_registry": "Wybierz rejestr obrazów dla tego repozytorium",
   "errors.give_url": "Podaj adres serwera (np. https://git.example.com)",
+  "errors.bad_credentials": "Błędny login lub hasło.",
+  "errors.too_many_attempts": "Za dużo błędnych prób. Spróbuj ponownie za 15 minut.",
+  "errors.password_short": "Hasło musi mieć co najmniej {min} znaków.",
+  "errors.bad_current_password": "Obecne hasło jest błędne.",
 
   "log.start_update": "Wdrażanie {repo}:{tag} -> serwer {server} ({kind}), {domain}",
   "log.start_install": "Instalacja {repo}:{tag} -> serwer {server} ({kind}), {domain}",

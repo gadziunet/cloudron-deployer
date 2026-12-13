@@ -6,9 +6,9 @@ export function openDb(dataDir) {
   fs.mkdirSync(dataDir, { recursive: true });
   const db = new DatabaseSync(path.join(dataDir, 'wdrazacz.db'));
   db.exec('PRAGMA journal_mode = WAL; PRAGMA foreign_keys = ON;');
-  // migracja 2.0: logowanie hasłem zastąpione przez OIDC - stare konta i sesje znikają
+  // migracja 2.0: tabela kont z wersji 1.x (kolumna username) jest zastępowana - stare konta i sesje znikają
   const oldUsers = db.prepare('PRAGMA table_info(users)').all().map((c) => c.name);
-  if (oldUsers.includes('password_hash')) db.exec('DROP TABLE IF EXISTS sessions; DROP TABLE users;');
+  if (oldUsers.includes('username')) db.exec('DROP TABLE IF EXISTS sessions; DROP TABLE users;');
   db.exec(`
     CREATE TABLE IF NOT EXISTS users (
       id INTEGER PRIMARY KEY,
@@ -63,6 +63,10 @@ export function openDb(dataDir) {
     );
     INSERT OR IGNORE INTO environments(name) VALUES ('testowa'), ('produkcja');
   `);
+  // konto lokalne (logowanie hasłem poza Cloudronem): hash hasła w tabeli users
+  const userCols = db.prepare('PRAGMA table_info(users)').all().map((c) => c.name);
+  if (!userCols.includes('password_hash')) db.exec('ALTER TABLE users ADD COLUMN password_hash TEXT');
+
   // migracja: data ważności tokenu serwera (YYYY-MM-DD, wpisywana ręcznie)
   const cols = db.prepare('PRAGMA table_info(servers)').all().map((c) => c.name);
   if (!cols.includes('token_expires')) db.exec('ALTER TABLE servers ADD COLUMN token_expires TEXT');

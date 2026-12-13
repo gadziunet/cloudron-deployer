@@ -3,7 +3,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { openDb, migrateSettings } from './db.js';
 import { makeVault } from './crypto.js';
-import { makeAuth } from './auth.js';
+import { makeAuth, ensureLocalAdmin } from './auth.js';
 import { makeOidc } from './oidc.js';
 import { settingsRouter } from './settings.js';
 import { makeGitAccounts } from './git.js';
@@ -19,7 +19,10 @@ export function createApp(config, log = console, { fetchFn = fetch, runCli = def
   const db = openDb(config.dataDir);
   const vault = makeVault(config.appSecret);
   if (migrateSettings(db, vault)) log.info('Moved the GitHub token from settings to Git accounts');
-  const provider = oidc || makeOidc(config.oidc, log);
+  const passwordMode = config.authMode === 'password';
+  if (passwordMode) ensureLocalAdmin(db, config.admin, log);
+  // Klient OIDC tylko w trybie OIDC (Cloudron)
+  const provider = passwordMode ? null : (oidc || makeOidc(config.oidc, log));
   const auth = makeAuth(db, config, provider, log);
 
   const app = express();
@@ -34,16 +37,23 @@ export function createApp(config, log = console, { fetchFn = fetch, runCli = def
     next();
   });
 
-  // --- Publiczne: zdrowie i logowanie OIDC
+  // --- Publiczne: zdrowie i logowanie (OIDC w Cloudronie, login i hasło poza nim)
   app.get('/healthz', (req, res) => res.json({ ok: true }));
-  app.get('/auth/login', auth.loginStart);
-  app.get('/auth/callback', auth.loginCallback);
-  app.get('/auth/provider', (req, res) => res.json({ name: provider.providerName || 'OIDC' }));
+  if (passwordMode) {
+    app.post('/auth/password', auth.requireCsrfHeader, auth.passwordLogin);
+  } else {
+    app.get('/auth/login', auth.loginStart);
+    app.get('/auth/callback', auth.loginCallback);
+  }
+  app.get('/auth/provider', (req, res) => res.json(passwordMode
+    ? { mode: 'password' }
+    : { mode: 'oidc', name: provider.providerName || 'OIDC' }));
 
   // --- Od tego miejsca wszystko pod /api wymaga sesji
   app.use('/api', auth.requireSession, auth.requireCsrfHeader);
-  app.get('/api/me', (req, res) => res.json({ name: req.user.name, email: req.user.email }));
+  app.get('/api/me', (req, res) => res.json({ name: req.user.name, email: req.user.email, authMode: config.authMode }));
   app.post('/api/logout', auth.logout);
+  if (passwordMode) app.post('/api/password', auth.changePassword);
   const accounts = makeGitAccounts({ db, vault, fetchFn });
   const registries = makeRegistries({ db, vault, fetchFn });
   const deployer = makeDeployer({ db, vault, accounts, registries, fetchFn, runCli });

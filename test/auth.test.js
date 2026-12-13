@@ -63,7 +63,7 @@ test('udane logowanie: sesja HttpOnly, przekierowanie na / i dane w /api/me', as
   assert.match(res.headers.getSetCookie().find((x) => x.startsWith('wdr_sid=')), /HttpOnly/);
   const r = await me(main.base, cookie);
   assert.equal(r.status, 200);
-  assert.deepEqual(await r.json(), { name: 'Admin', email: 'admin@example.com' });
+  assert.deepEqual(await r.json(), { name: 'Admin', email: 'admin@example.com', authMode: 'oidc' });
   // adres powrotu do wymiany kodu to publiczny adres aplikacji
   assert.ok(main.oidc.finished.at(-1).url.startsWith(`${TEST_URL}/auth/callback?`));
 });
@@ -143,7 +143,7 @@ test('wylogowanie niszczy sesje', async () => {
 test('strona glowna bez sesji pokazuje logowanie, a /auth/provider nazwe dostawcy', async () => {
   const html = await (await fetch(`${main.base}/`)).text();
   assert.match(html, /\/auth\/login/);
-  assert.deepEqual(await (await fetch(`${main.base}/auth/provider`)).json(), { name: 'Testowy IdP' });
+  assert.deepEqual(await (await fetch(`${main.base}/auth/provider`)).json(), { mode: 'oidc', name: 'Testowy IdP' });
 });
 
 test('konfiguracja: zmienne Cloudrona, Secure dla https i brakujace ustawienia', () => {
@@ -159,10 +159,12 @@ test('konfiguracja: zmienne Cloudrona, Secure dla https i brakujace ustawienia',
   assert.equal(c.secureCookie, true);
   assert.deepEqual(missingConfig(c), []);
 
-  const g = loadConfig({ OIDC_ALLOWED_GROUPS: 'deployers', OIDC_ALLOWED_EMAILS: 'A@Example.com, b@example.com' });
+  assert.equal(c.authMode, 'oidc');
+
+  const g = loadConfig({ CLOUDRON_APP_ORIGIN: 'https://deployer.example.com', OIDC_ALLOWED_GROUPS: 'deployers', OIDC_ALLOWED_EMAILS: 'A@Example.com, b@example.com' });
   assert.match(g.oidc.scopes, /groups/);
   assert.deepEqual(g.oidc.allowedEmails, ['a@example.com', 'b@example.com']);
-  assert.equal(missingConfig(g).length, 5);
+  assert.equal(missingConfig(g).length, 4);
 });
 
 test('migracja: stara tabela users z haslem jest zastapiona', () => {
@@ -176,7 +178,7 @@ test('migracja: stara tabela users z haslem jest zastapiona', () => {
   old.close();
   const db = openDb(dir);
   const cols = db.prepare('PRAGMA table_info(users)').all().map((c) => c.name);
-  assert.ok(cols.includes('sub') && !cols.includes('password_hash'));
+  assert.ok(cols.includes('sub') && !cols.includes('username'));
   assert.equal(db.prepare('SELECT COUNT(*) AS n FROM sessions').get().n, 0);
   db.close();
 });

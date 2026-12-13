@@ -36,6 +36,9 @@
   "login.err.forbidden": "This account has no access to the app.",
   "login.err.provider": "Could not connect to the login provider. Try again.",
   "login.err.state": "Login expired or was interrupted. Try again.",
+  "login.username": "Username",
+  "login.password": "Password",
+  "login.submit": "Sign in",
 
   "index.search": "Search...",
   "index.empty": "No repositories.",
@@ -136,6 +139,12 @@
   "settings.confirm_delete_registry": "Delete registry {name}?",
   "settings.account_url_hint_required": "Address of your server, e.g. https://git.example.com. The image registry at the same address is added automatically.",
   "settings.token_hint_gitea": "Token with the scopes read:user, read:repository and read:package. The same token is used to log in to the registry of this server.",
+  "settings.password_title": "Change password",
+  "settings.password_current": "Current password",
+  "settings.password_new": "New password (at least {min} characters)",
+  "settings.password_repeat": "Repeat new password",
+  "settings.password_save": "Change password",
+  "settings.password_mismatch": "The new passwords do not match.",
 
   "alerts.subject_server": "Token of server {name}",
   "alerts.expired": "{subject} expired on {date}",
@@ -206,6 +215,10 @@
   "errors.bad_image": "Invalid image path (e.g. owner/name)",
   "errors.no_registry": "Choose an image registry for this repository",
   "errors.give_url": "Enter the server address (e.g. https://git.example.com)",
+  "errors.bad_credentials": "Wrong username or password.",
+  "errors.too_many_attempts": "Too many failed attempts. Try again in 15 minutes.",
+  "errors.password_short": "The password must be at least {min} characters long.",
+  "errors.bad_current_password": "The current password is wrong.",
 
   "log.start_update": "Deploying {repo}:{tag} -> server {server} ({kind}), {domain}",
   "log.start_install": "Installing {repo}:{tag} -> server {server} ({kind}), {domain}",
