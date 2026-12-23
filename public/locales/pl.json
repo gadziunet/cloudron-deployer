@@ -45,6 +45,7 @@
   "index.private": "prywatne",
   "index.public": "publiczne",
   "index.go_settings": "Przejdź do ustawień",
+  "index.show_hidden": "Pokaż ukryte ({count})",
 
   "history.title": "Historia wdrożeń",
   "history.empty": "Nie było jeszcze żadnych wdrożeń.",
@@ -149,6 +150,11 @@
   "settings.password_repeat": "Powtórz nowe hasło",
   "settings.password_save": "Zmień hasło",
   "settings.password_mismatch": "Nowe hasła nie są takie same.",
+  "settings.visible_repos": "Widoczne repozytoria",
+  "settings.visible_repos_hint": "Zaznaczone repozytoria są widoczne na stronie głównej. Nowe repozytoria są widoczne od razu.",
+  "settings.visible_all": "Zaznacz wszystkie",
+  "settings.visible_none": "Odznacz wszystkie",
+  "settings.visible_count": "Widoczne: {shown} z {all}",
 
   "alerts.subject_server": "Token serwera {name}",
   "alerts.expired": "{subject} wygasł {date}",

@@ -257,5 +257,54 @@ $('password-form').addEventListener('submit', async (e) => {
   } catch (err) { say($('password-msg'), err.message); }
 });
 
+// --- Widoczne repozytoria: zaznaczone są na stronie głównej, nowe widoczne od razu
+let visibleRepos = [];
+const repoKey = (r) => `${r.account_id}/${r.full_name}`;
+
+function renderVisible() {
+  const box = $('visible-list');
+  const q = $('visible-filter').value.trim().toLowerCase();
+  const multiAccount = new Set(visibleRepos.map((r) => r.account_id)).size > 1;
+  box.textContent = '';
+  const shown = visibleRepos.filter((r) => r.full_name.toLowerCase().includes(q));
+  if (!shown.length) box.append(t('index.empty'));
+  for (const r of shown) {
+    const id = `vis-${repoKey(r)}`;
+    const box1 = el('input', { type: 'checkbox', id, checked: !r.hidden });
+    box1.addEventListener('change', () => saveVisible([r], !box1.checked));
+    box.append(el('label', { class: 'visible-row', htmlFor: id }, box1,
+      el('span', {}, r.full_name, multiAccount ? el('small', { textContent: r.account_name }) : '')));
+  }
+  const hiddenCount = visibleRepos.filter((r) => r.hidden).length;
+  $('visible-count').textContent = t('settings.visible_count', { shown: visibleRepos.length - hiddenCount, all: visibleRepos.length });
+}
+
+async function saveVisible(list, hidden) {
+  $('visible-msg').textContent = '';
+  const items = list.filter((r) => r.hidden !== hidden).map((r) => ({ account_id: r.account_id, repo: r.full_name, hidden }));
+  if (!items.length) return;
+  try {
+    await api('/api/repos/hidden', { method: 'PUT', body: json({ items }) });
+    for (const r of list) r.hidden = hidden;
+  } catch (e) { say($('visible-msg'), e.message); }
+  renderVisible();
+}
+
+async function loadVisible() {
+  try {
+    ({ repos: visibleRepos } = await api('/api/repos'));
+    renderVisible();
+  } catch (e) { $('visible-list').textContent = e.message; }
+}
+
+const filteredVisible = () => {
+  const q = $('visible-filter').value.trim().toLowerCase();
+  return visibleRepos.filter((r) => r.full_name.toLowerCase().includes(q));
+};
+$('visible-filter').addEventListener('input', renderVisible);
+$('visible-all').addEventListener('click', () => saveVisible(filteredVisible(), false));
+$('visible-none').addEventListener('click', () => saveVisible(filteredVisible(), true));
+loadVisible();
+
 providerChanged();
 loadAll();

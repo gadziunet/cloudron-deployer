@@ -107,6 +107,7 @@ export function settingsRouter({ db, vault, fetchFn, accounts, registries }) {
   router.delete('/git-accounts/:id', wrap(async (req, res) => {
     const account = accounts.get(req.params.id);
     db.prepare('DELETE FROM server_targets WHERE account_id = ?').run(account.id);
+    db.prepare('DELETE FROM hidden_repos WHERE account_id = ?').run(account.id);
     db.prepare('DELETE FROM git_accounts WHERE id = ?').run(account.id);
     accounts.forget(account.id);
     res.json({ ok: true });

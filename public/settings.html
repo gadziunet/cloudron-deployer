@@ -42,6 +42,19 @@
     </section>
 
     <section class="card">
+      <h1 data-i18n="settings.visible_repos"></h1>
+      <p class="hint" data-i18n="settings.visible_repos_hint"></p>
+      <input id="visible-filter" data-i18n-placeholder="index.search" autocomplete="off">
+      <div class="actions">
+        <button type="button" id="visible-all" class="secondary" data-i18n="settings.visible_all"></button>
+        <button type="button" id="visible-none" class="secondary" data-i18n="settings.visible_none"></button>
+      </div>
+      <div id="visible-count" class="hint"></div>
+      <div id="visible-list" class="visible-list" data-i18n="common.loading"></div>
+      <div id="visible-msg" class="error"></div>
+    </section>
+
+    <section class="card">
       <h1 data-i18n="settings.registries"></h1>
       <p class="hint" data-i18n="settings.registries_hint"></p>
       <div id="registries" data-i18n="common.loading"></div>

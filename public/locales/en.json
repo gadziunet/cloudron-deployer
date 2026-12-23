@@ -45,6 +45,7 @@
   "index.private": "private",
   "index.public": "public",
   "index.go_settings": "Go to settings",
+  "index.show_hidden": "Show hidden ({count})",
 
   "history.title": "Deploy history",
   "history.empty": "No deploys yet.",
@@ -149,6 +150,11 @@
   "settings.password_repeat": "Repeat new password",
   "settings.password_save": "Change password",
   "settings.password_mismatch": "The new passwords do not match.",
+  "settings.visible_repos": "Visible repositories",
+  "settings.visible_repos_hint": "Checked repositories are shown on the home page. New repositories are visible right away.",
+  "settings.visible_all": "Select all",
+  "settings.visible_none": "Deselect all",
+  "settings.visible_count": "Visible: {shown} of {all}",
 
   "alerts.subject_server": "Token of server {name}",
   "alerts.expired": "{subject} expired on {date}",

@@ -35,7 +35,30 @@ export function reposRouter({ db, accounts, registries }) {
       }
     }));
     repos.sort((x, y) => String(y.pushed_at || '').localeCompare(String(x.pushed_at || '')));
+    const hidden = new Set(db.prepare('SELECT account_id, repo FROM hidden_repos').all().map((h) => `${h.account_id}/${h.repo}`));
+    for (const r of repos) r.hidden = hidden.has(`${r.account_id}/${r.full_name}`);
     res.json({ repos, errors });
+  }));
+
+  // Widoczność repozytoriów na stronie głównej: { items: [{ account_id, repo, hidden }] }
+  router.put('/repos/hidden', wrap(async (req, res) => {
+    const items = req.body?.items;
+    if (!Array.isArray(items) || !items.length || items.length > 5000) throw new UserError('errors.bad_request');
+    const parsed = items.map((it) => {
+      if (typeof it?.hidden !== 'boolean') throw new UserError('errors.bad_request');
+      return { ...pick(it), hidden: it.hidden };
+    });
+    const hide = db.prepare('INSERT OR IGNORE INTO hidden_repos(account_id, repo) VALUES (?, ?)');
+    const show = db.prepare('DELETE FROM hidden_repos WHERE account_id = ? AND repo = ?');
+    db.exec('BEGIN');
+    try {
+      for (const it of parsed) (it.hidden ? hide : show).run(it.account.id, it.repo);
+      db.exec('COMMIT');
+    } catch (e) {
+      db.exec('ROLLBACK');
+      throw e;
+    }
+    res.json({ ok: true });
   }));
 
   function imageInfo(account, repo) {

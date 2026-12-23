@@ -133,6 +133,25 @@ test('domena aplikacji jest zapamiętywana osobno dla każdego serwera', async (
   assert.equal((await put(s1, 'zly adres')).status, 400);
 });
 
+test('ukrywanie repozytoriów: zapis, pole hidden w liście, odkrycie, błędne dane', async () => {
+  const list = async () => (await (await call('GET', '/api/repos')).json()).repos;
+  assert.equal((await list())[0].hidden, false);
+  const set = (hidden) => call('PUT', '/api/repos/hidden', { items: [{ account_id: accountId, repo: 'przyklad/aplikacja-a', hidden }] });
+  assert.equal((await set(true)).status, 200);
+  assert.equal((await set(true)).status, 200);
+  assert.equal((await list())[0].hidden, true);
+  assert.equal(db.prepare('SELECT COUNT(*) AS n FROM hidden_repos').get().n, 1);
+  assert.equal((await set(false)).status, 200);
+  assert.equal((await list())[0].hidden, false);
+  assert.equal(db.prepare('SELECT COUNT(*) AS n FROM hidden_repos').get().n, 0);
+  for (const b of [{}, { items: [] }, { items: [{ account_id: accountId, repo: 'przyklad/aplikacja-a' }] },
+    { items: [{ account_id: accountId, repo: '../zle', hidden: true }] }]) {
+    assert.equal((await call('PUT', '/api/repos/hidden', b)).status, 400, JSON.stringify(b));
+  }
+  assert.equal((await call('PUT', '/api/repos/hidden', { items: [{ account_id: 9999, repo: 'a/b', hidden: true }] })).status, 404);
+  assert.equal(db.prepare('SELECT COUNT(*) AS n FROM hidden_repos').get().n, 0);
+});
+
 test('endpointy repozytoriów bez sesji zwracają 401', async () => {
   for (const p of ['/api/repos', '/api/repo?account=1&repo=a/b', '/api/repo/tags?account=1&repo=a/b']) {
     assert.equal((await fetch(base + p)).status, 401, p);

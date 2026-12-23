@@ -139,6 +139,13 @@ export function openDb(dataDir) {
       ALTER TABLE server_targets_new RENAME TO server_targets;
     `);
   }
+  // repozytoria ukryte na stronie głównej (nowe są widoczne od razu, więc zapisujemy tylko ukryte)
+  db.exec(`CREATE TABLE IF NOT EXISTS hidden_repos (
+    account_id INTEGER NOT NULL REFERENCES git_accounts(id) ON DELETE CASCADE,
+    repo TEXT NOT NULL,
+    PRIMARY KEY (account_id, repo)
+  )`);
+
   // dodatkowe domeny aplikacji (httpPorts z manifestu) zapamiętane per repozytorium i serwer, JSON { ZMIENNA: domena }
   const targetCols2 = db.prepare('PRAGMA table_info(server_targets)').all().map((c) => c.name);
   if (!targetCols2.includes('secondary_domains')) db.exec('ALTER TABLE server_targets ADD COLUMN secondary_domains TEXT');
