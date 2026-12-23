@@ -81,6 +81,10 @@
   "repo.image_hint": "Zostaw puste, żeby użyć domyślnej ścieżki (właściciel/nazwa).",
   "repo.no_registry": "brak rejestru, wybierz poniżej",
   "repo.registry_default": "Domyślny rejestr konta",
+  "repo.secondary_title": "Dodatkowe domeny",
+  "repo.secondary_hint": "Ta aplikacja potrzebuje dodatkowych adresów. Wpisz pełne domeny (np. api.example.com).",
+  "repo.secondary_ok": "Dalej",
+  "repo.confirm_secondary": "Dodatkowe domeny: {list}",
 
   "settings.title": "Ustawienia",
   "settings.expires_optional": "Ważny do (opcjonalnie)",
@@ -219,6 +223,10 @@
   "errors.too_many_attempts": "Za dużo błędnych prób. Spróbuj ponownie za 15 minut.",
   "errors.password_short": "Hasło musi mieć co najmniej {min} znaków.",
   "errors.bad_current_password": "Obecne hasło jest błędne.",
+  "errors.secondary_missing": "Brak dodatkowej domeny „{title}” ({env}). Podaj ją w okienku instalacji.",
+  "errors.secondary_bad": "Błędna domena dla {env}: „{domain}”. Wpisz pełną domenę (np. api.example.com).",
+  "errors.secondary_duplicate": "Domena {domain} jest użyta więcej niż raz.",
+  "errors.secondary_new": "Nowa wersja potrzebuje dodatkowej domeny, której zainstalowana aplikacja nie ma: {envs}. Wdrożenie zatrzymane.",
 
   "log.start_update": "Wdrażanie {repo}:{tag} -> serwer {server} ({kind}), {domain}",
   "log.start_install": "Instalacja {repo}:{tag} -> serwer {server} ({kind}), {domain}",
@@ -238,5 +246,6 @@
   "log.error": "BŁĄD: {message}",
   "log.unexpected": "BŁĄD: nieoczekiwany błąd aplikacji",
   "log.timeout": "[przekroczono limit czasu 20 minut, przerywam]",
-  "log.cli_start_failed": "Nie można uruchomić Cloudron CLI: {message}"
+  "log.cli_start_failed": "Nie można uruchomić Cloudron CLI: {message}",
+  "log.secondary_domain": "Dodatkowa domena „{title}” ({env}): {domain}"
 }

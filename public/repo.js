@@ -106,6 +106,57 @@ async function init() {
   loadTags();
 }
 
+// Okienko dodatkowych domen (httpPorts w manifeście). Zwraca { ZMIENNA: domena } albo null po "Anuluj".
+function askSecondary(ports, mainDomain) {
+  const dialog = $('secondary-dialog');
+  const fields = $('secondary-fields');
+  fields.textContent = '';
+  $('secondary-error').textContent = '';
+  for (const p of ports) {
+    const id = `secondary-${p.env}`;
+    fields.append(
+      el('label', { htmlFor: id, textContent: p.title }),
+      el('input', { id, value: p.value, placeholder: 'api.example.com', autocomplete: 'off' }),
+      el('p', { className: 'hint', textContent: p.description ? `${p.description} (${p.env})` : p.env }),
+    );
+  }
+  return new Promise((resolve) => {
+    const form = $('secondary-form');
+    const onSubmit = (e) => {
+      if (e.submitter?.value === 'cancel') { finish(null); return; }
+      const out = {};
+      const seen = new Set([mainDomain.toLowerCase()]);
+      for (const p of ports) {
+        const value = $(`secondary-${p.env}`).value.trim().toLowerCase();
+        if (!/^[a-z0-9]([a-z0-9.-]*[a-z0-9])?$/.test(value) || !value.includes('.')) {
+          e.preventDefault();
+          $('secondary-error').textContent = t('errors.secondary_bad', { env: p.env, domain: value });
+          return;
+        }
+        if (seen.has(value)) {
+          e.preventDefault();
+          $('secondary-error').textContent = t('errors.secondary_duplicate', { domain: value });
+          return;
+        }
+        seen.add(value);
+        out[p.env] = value;
+      }
+      finish(out);
+    };
+    const onCancel = () => finish(null);
+    function finish(result) {
+      form.removeEventListener('submit', onSubmit);
+      dialog.removeEventListener('cancel', onCancel);
+      dialog.close();
+      resolve(result);
+    }
+    form.addEventListener('submit', onSubmit);
+    dialog.addEventListener('cancel', onCancel);
+    dialog.showModal();
+    fields.querySelector('input')?.focus();
+  });
+}
+
 async function run(action) {
   $('error').textContent = '';
   const tag = $('tag').value;
@@ -114,9 +165,21 @@ async function run(action) {
   if (!s) { $('error').textContent = t('repo.err_no_server'); return; }
   const domain = $('domain').value.trim();
   if (!domain) { $('error').textContent = t('repo.err_no_domain'); return; }
+  let secondary;
   if (action === 'install') {
     if (!domain.includes('.')) { $('error').textContent = t('repo.err_full_domain'); return; }
-    if (!confirm(t('repo.confirm_install', { repo: name, tag, server: s.name, domain }))) return;
+    // dodatkowe domeny: okienko tylko, gdy manifest ich wymaga
+    try {
+      const q = new URLSearchParams({ account: String(accountId), repo: name, tag, server_id: String(s.id), domain });
+      const { ports } = await api(`/api/repo/secondary?${q}`);
+      if (ports.length) {
+        secondary = await askSecondary(ports, domain);
+        if (!secondary) return;
+      }
+    } catch (e) { $('error').textContent = e.message; return; }
+    let question = t('repo.confirm_install', { repo: name, tag, server: s.name, domain });
+    if (secondary) question += `\n${t('repo.confirm_secondary', { list: Object.values(secondary).join(', ') })}`;
+    if (!confirm(question)) return;
   } else if (s.kind === 'produkcja' && !confirm(t('repo.confirm_prod', { repo: name, tag, server: s.name }))) {
     return;
   }
@@ -124,7 +187,7 @@ async function run(action) {
   $('install').disabled = true;
   try {
     if (domain !== targets[s.id]) await saveDomain();
-    const { id } = await api('/api/deployments', { method: 'POST', body: JSON.stringify({ account_id: accountId, repo: name, tag, server_id: s.id, action }) });
+    const { id } = await api('/api/deployments', { method: 'POST', body: JSON.stringify({ account_id: accountId, repo: name, tag, server_id: s.id, action, secondary_domains: secondary }) });
     $('run').hidden = false;
     await followDeployment(id, (d) => {
       const st = statusInfo(d.status);

@@ -2,14 +2,14 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { spawn } from 'node:child_process';
-import { UserError, cloudronRequest } from './integrations.js';
+import { UserError, cloudronRequest, normalizeAddress } from './integrations.js';
 import { checkRepoPath } from './git.js';
 import { listDeployableTags } from './deployable.js';
 import { translate } from './i18n.js';
 
 const EN = (key, params) => translate('en', key, params);
 
-const TAG_RE = /^[A-Za-z0-9_][A-Za-z0-9._-]{0,127}$/;
+export const TAG_RE = /^[A-Za-z0-9_][A-Za-z0-9._-]{0,127}$/;
 const MAX_LOG = 200_000;
 const CLI_TIMEOUT_MS = 20 * 60_000;
 
@@ -35,7 +35,79 @@ export async function findCloudronApp(fetchFn, address, token, domain) {
   if (!res.ok) throw new UserError('errors.cloudron_status', 400, { status: res.status });
   const { apps = [] } = await res.json();
   const app = apps.find((a) => String(a.fqdn).toLowerCase() === domain.toLowerCase());
-  return app ? { id: app.id, fqdn: app.fqdn } : null;
+  if (!app) return null;
+  // dodatkowe domeny aplikacji (nazwy zmiennych z manifestu); null = serwer ich nie podaje
+  const secondary = Array.isArray(app.secondaryDomains)
+    ? app.secondaryDomains.map((d) => d.environmentVariable).filter(Boolean)
+    : null;
+  return { id: app.id, fqdn: app.fqdn, secondary };
+}
+
+// Manifest z repozytorium dla tagu. Tag obrazu nie musi być tagiem git (np. obraz 0.3.1, tag git v0.3.1
+// albo brak): próbujemy po kolei, na końcu domyślna gałąź (ref = '').
+export async function loadManifest(git, repo, tag) {
+  const refs = [...new Set([tag, tag.startsWith('v') ? tag.slice(1) : `v${tag}`])];
+  for (const ref of [...refs, '']) {
+    let text;
+    try {
+      text = await git.getFile(repo, 'CloudronManifest.json', ref);
+    } catch (e) {
+      if (!(e instanceof UserError) || e.status !== 404) throw e;
+      continue;
+    }
+    let manifest;
+    try { manifest = JSON.parse(text); } catch { throw new UserError('errors.manifest_invalid'); }
+    return { text, ref, manifest };
+  }
+  throw new UserError('errors.manifest_missing');
+}
+
+const ENV_RE = /^[A-Z][A-Z0-9_]{0,63}$/;
+
+// Dodatkowe domeny, których aplikacja potrzebuje (pole httpPorts manifestu)
+export function secondaryPorts(manifest) {
+  const ports = manifest?.httpPorts;
+  if (!ports || typeof ports !== 'object' || Array.isArray(ports)) return [];
+  return Object.entries(ports)
+    .filter(([env, p]) => ENV_RE.test(env) && p && typeof p === 'object')
+    .map(([env, p]) => ({
+      env,
+      title: String(p.title || env),
+      description: String(p.description || ''),
+      default_value: String(p.defaultValue || ''),
+    }));
+}
+
+// Propozycja dodatkowej domeny: defaultValue z manifestu + domena główna bez pierwszej części
+// (np. "api" i app.example.com -> api.example.com). Pełna domena w defaultValue zostaje jak jest.
+export function suggestDomain(defaultValue, mainDomain) {
+  const value = String(defaultValue || '').trim().toLowerCase();
+  if (!value) return '';
+  if (value.includes('.')) return value;
+  const parts = String(mainDomain || '').toLowerCase().split('.').filter(Boolean);
+  if (parts.length < 2) return '';
+  const base = parts.length > 2 ? parts.slice(1).join('.') : parts.join('.');
+  return `${value}.${base}`;
+}
+
+// Sprawdza dodatkowe domeny z formularza: { ZMIENNA: "pelna.domena" }, bez powtórzeń i bez domeny głównej
+export function parseSecondaryDomains(input, mainDomain) {
+  if (input === undefined || input === null) return null;
+  if (typeof input !== 'object' || Array.isArray(input)) throw new UserError('errors.bad_request');
+  const out = {};
+  const seen = new Set([String(mainDomain || '').toLowerCase()]);
+  for (const [env, raw] of Object.entries(input)) {
+    if (!ENV_RE.test(env)) throw new UserError('errors.bad_request');
+    let domain;
+    try { domain = normalizeAddress(raw); } catch { domain = ''; }
+    if (!domain || !domain.includes('.') || domain.includes(':')) {
+      throw new UserError('errors.secondary_bad', 400, { env, domain: String(raw ?? '') });
+    }
+    if (seen.has(domain)) throw new UserError('errors.secondary_duplicate', 400, { domain });
+    seen.add(domain);
+    out[env] = domain;
+  }
+  return out;
 }
 
 // Domeny skonfigurowane w Cloudronie (potrzebne do instalacji). null = nie udalo sie odczytac.
@@ -79,7 +151,7 @@ export function makeDeployer({ db, vault, accounts, registries, fetchFn, runCli 
   function stamp() { return new Date().toISOString().slice(11, 19); }
 
   async function run(id, ctx) {
-    const { repo, tag, server, serverToken, domain, git, target, secrets: extraSecrets, action, t } = ctx;
+    const { repo, tag, server, serverToken, domain, secondary = {}, git, target, secrets: extraSecrets, action, t } = ctx;
     const installing = action === 'install';
     const image = target.full;
     const secrets = [serverToken, ...extraSecrets].filter(Boolean);
@@ -108,9 +180,10 @@ export function makeDeployer({ db, vault, accounts, registries, fetchFn, runCli 
       else log('log.image_unknown');
 
       const app = await findCloudronApp(fetchFn, server.address, serverToken, domain);
+      let domains = null;
       if (installing) {
         if (app) throw new UserError('errors.app_exists', 400, { server: server.address, domain });
-        const domains = await listCloudronDomains(fetchFn, server.address, serverToken);
+        domains = await listCloudronDomains(fetchFn, server.address, serverToken);
         if (domains === null) {
           log('log.domains_unknown');
         } else if (!domains.some((d) => domain === d || domain.endsWith(`.${d}`))) {
@@ -124,25 +197,10 @@ export function makeDeployer({ db, vault, accounts, registries, fetchFn, runCli 
       }
 
       workDir = fs.mkdtempSync(path.join(os.tmpdir(), 'wdr-deploy-'));
-      // Tag obrazu nie musi byc tagiem git (np. obraz 0.3.1, tag git v0.3.1 albo brak): probujemy po kolei
-      const refs = [...new Set([tag, tag.startsWith('v') ? tag.slice(1) : `v${tag}`])];
-      let manifestText = null;
-      let manifestRef = null;
-      for (const ref of [...refs, '']) {
-        try {
-          manifestText = await git.getFile(repo, 'CloudronManifest.json', ref);
-          manifestRef = ref;
-          break;
-        } catch (e) {
-          if (!(e instanceof UserError) || e.status !== 404) throw e;
-        }
-      }
-      if (manifestText === null) throw new UserError('errors.manifest_missing');
+      const { text: manifestText, ref: manifestRef, manifest } = await loadManifest(git, repo, tag);
       if (manifestRef === '') {
         log('log.manifest_default_branch', { tag });
       }
-      let manifest;
-      try { manifest = JSON.parse(manifestText); } catch { throw new UserError('errors.manifest_invalid'); }
       fs.writeFileSync(path.join(workDir, 'CloudronManifest.json'), manifestText);
       log('log.manifest_loaded', { ref: manifestRef === '' ? t('log.default_branch') : t('log.ref', { ref: manifestRef }) });
 
@@ -154,9 +212,28 @@ export function makeDeployer({ db, vault, accounts, registries, fetchFn, runCli 
         log('log.file_loaded', { file: rel });
       }
 
+      // Dodatkowe domeny (httpPorts): przy instalacji z okienka, przy aktualizacji zostają te z Cloudrona
+      const ports = secondaryPorts(manifest);
+      const secondaryArg = [];
+      if (installing) {
+        for (const p of ports) {
+          const d = secondary[p.env];
+          if (!d) throw new UserError('errors.secondary_missing', 400, { env: p.env, title: p.title });
+          if (domains && !domains.some((x) => d === x || d.endsWith(`.${x}`))) {
+            throw new UserError('errors.no_matching_domain', 400, { server: server.address, domain: d, domains: domains.join(', ') || t('common.none') });
+          }
+          log('log.secondary_domain', { title: p.title, env: p.env, domain: d });
+          secondaryArg.push(`${p.env}=${d}`);
+        }
+      } else if (app.secondary) {
+        const added = ports.filter((p) => !app.secondary.includes(p.env)).map((p) => p.env);
+        if (added.length) throw new UserError('errors.secondary_new', 400, { envs: added.join(', ') });
+      }
+
       log('log.running', { command: installing ? 'install' : 'update' });
       const cliArgs = installing
-        ? ['--server', server.address, '--wait-timeout', '15m', 'install', '--location', domain, '--image', `${image}:${tag}`]
+        ? ['--server', server.address, '--wait-timeout', '15m', 'install', '--location', domain,
+          ...(secondaryArg.length ? ['--secondary-domains', secondaryArg.join(',')] : []), '--image', `${image}:${tag}`]
         : ['--server', server.address, '--wait-timeout', '15m', 'update', '--app', app.id, '--image', `${image}:${tag}`];
       const code = await runCli({
         args: cliArgs,
@@ -180,7 +257,7 @@ export function makeDeployer({ db, vault, accounts, registries, fetchFn, runCli 
   }
 
   // Kontrole przed startem (błędy wracają od razu), potem wdrożenie działa w tle.
-  async function start({ account_id: accountId, repo: repoInput, tag, server_id: serverId, action = 'update' }, t = EN) {
+  async function start({ account_id: accountId, repo: repoInput, tag, server_id: serverId, action = 'update', secondary_domains: secondaryInput }, t = EN) {
     if (!['update', 'install'].includes(action)) throw new UserError('errors.unknown_action');
     const account = accounts.get(accountId);
     const repo = checkRepoPath(repoInput, accounts.maxDepth(account));
@@ -188,10 +265,21 @@ export function makeDeployer({ db, vault, accounts, registries, fetchFn, runCli 
 
     const server = db.prepare('SELECT id, name, address, token_enc, kind FROM servers WHERE id = ?').get(Number(serverId));
     if (!server) throw new UserError('errors.no_such_server_choose', 404);
-    const dest = db.prepare('SELECT app_domain FROM server_targets WHERE account_id = ? AND repo = ? AND server_id = ?').get(account.id, repo, server.id);
+    const dest = db.prepare('SELECT app_domain, secondary_domains FROM server_targets WHERE account_id = ? AND repo = ? AND server_id = ?').get(account.id, repo, server.id);
     if (!dest) throw new UserError('errors.domain_first', 409);
     if (action === 'install' && !dest.app_domain.includes('.')) {
       throw new UserError('errors.full_domain');
+    }
+    // dodatkowe domeny z okienka instalacji są zapamiętywane dla repozytorium i serwera
+    let secondary = {};
+    try { secondary = JSON.parse(dest.secondary_domains || '{}') || {}; } catch { secondary = {}; }
+    if (action === 'install') {
+      const given = parseSecondaryDomains(secondaryInput, dest.app_domain);
+      if (given) {
+        secondary = { ...secondary, ...given };
+        db.prepare('UPDATE server_targets SET secondary_domains = ? WHERE account_id = ? AND repo = ? AND server_id = ?')
+          .run(JSON.stringify(secondary), account.id, repo, server.id);
+      }
     }
     const target = registries.forRepo(account.id, repo);
     if (!target.registry) throw new UserError('errors.no_registry', 409);
@@ -214,6 +302,7 @@ export function makeDeployer({ db, vault, accounts, registries, fetchFn, runCli 
       repo, tag, server,
       serverToken: vault.decrypt(server.token_enc),
       domain: dest.app_domain,
+      secondary,
       git,
       target,
       secrets: [vault.decrypt(account.token_enc), registries.credentials(target.registry)?.password],

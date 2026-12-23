@@ -5,6 +5,7 @@ import { normalizeImage } from './registry-client.js';
 import { defaultImage } from './registry.js';
 import { sortTags, latestTag } from './tags.js';
 import { listDeployableTags } from './deployable.js';
+import { loadManifest, secondaryPorts, suggestDomain, TAG_RE } from './deploy.js';
 
 export function reposRouter({ db, accounts, registries }) {
   const router = express.Router();
@@ -92,6 +93,26 @@ export function reposRouter({ db, accounts, registries }) {
       ON CONFLICT(account_id, repo) DO UPDATE SET registry_id = excluded.registry_id, image = excluded.image`)
       .run(account.id, repo, registryId, image);
     res.json(imageInfo(account, repo));
+  }));
+
+  // Dodatkowe domeny, których aplikacja potrzebuje (httpPorts w manifeście dla tagu), z zapamiętanymi
+  // albo proponowanymi wartościami. ?account&repo&tag&server_id&domain (domena główna z formularza)
+  router.get('/repo/secondary', wrap(async (req, res) => {
+    const { account, repo } = pick(req.query);
+    const tag = String(req.query.tag || '');
+    if (!TAG_RE.test(tag)) throw new UserError('errors.bad_tag');
+    const { git } = accounts.client(account.id);
+    const { manifest } = await loadManifest(git, repo, tag);
+    const row = db.prepare('SELECT app_domain, secondary_domains FROM server_targets WHERE account_id = ? AND repo = ? AND server_id = ?')
+      .get(account.id, repo, Number(req.query.server_id));
+    let saved = {};
+    try { saved = JSON.parse(row?.secondary_domains || '{}') || {}; } catch { saved = {}; }
+    const main = String(req.query.domain || row?.app_domain || '');
+    const ports = secondaryPorts(manifest).map((p) => ({
+      env: p.env, title: p.title, description: p.description,
+      value: saved[p.env] || suggestDomain(p.default_value, main),
+    }));
+    res.json({ ports });
   }));
 
   router.put('/repo/targets/:serverId', wrap(async (req, res) => {

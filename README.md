@@ -115,6 +115,11 @@ Przycisk "Wdroz" robi `cloudron update` istniejacej aplikacji (jej domena musi b
 Przycisk "Zainstaluj nowa" robi `cloudron install` pod wpisana pelna domena, gdy aplikacji jeszcze nie ma.
 Przed instalacja aplikacja sprawdza, czy domena pasuje do domen skonfigurowanych w Cloudronie.
 
+Dodatkowe domeny: jesli manifest aplikacji ma `httpPorts`, przy "Zainstaluj nowa" pojawia sie okienko
+z polem na kazda dodatkowa domene (propozycja: `defaultValue` + domena glowna, np. `api.example.com`).
+Domeny sa zapamietywane dla repozytorium i serwera. Przy "Wdroz" zostaja domeny ustawione w Cloudronie;
+jesli nowa wersja wymaga dodatkowej domeny, ktorej zainstalowana aplikacja nie ma, wdrozenie jest zatrzymane.
+
 ## Wiele serwerow
 
 Kazdy serwer Cloudron ma w ustawieniach rodzaj (testowy lub produkcyjny). Na stronie repozytorium wybierasz

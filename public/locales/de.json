@@ -81,6 +81,10 @@
   "repo.image_hint": "Leer lassen für den Standardpfad (Besitzer/Name).",
   "repo.no_registry": "keine Registry, unten auswählen",
   "repo.registry_default": "Standard-Registry des Kontos",
+  "repo.secondary_title": "Zusätzliche Domains",
+  "repo.secondary_hint": "Diese App braucht zusätzliche Adressen. Gib vollständige Domains ein (z. B. api.example.com).",
+  "repo.secondary_ok": "Weiter",
+  "repo.confirm_secondary": "Zusätzliche Domains: {list}",
 
   "settings.title": "Einstellungen",
   "settings.expires_optional": "Gültig bis (optional)",
@@ -219,6 +223,10 @@
   "errors.too_many_attempts": "Zu viele Fehlversuche. Versuche es in 15 Minuten erneut.",
   "errors.password_short": "Das Passwort muss mindestens {min} Zeichen lang sein.",
   "errors.bad_current_password": "Das aktuelle Passwort ist falsch.",
+  "errors.secondary_missing": "Die zusätzliche Domain „{title}“ ({env}) fehlt. Gib sie im Installationsdialog ein.",
+  "errors.secondary_bad": "Ungültige Domain für {env}: „{domain}“. Gib eine vollständige Domain ein (z. B. api.example.com).",
+  "errors.secondary_duplicate": "Die Domain {domain} wird mehrfach verwendet.",
+  "errors.secondary_new": "Die neue Version braucht eine zusätzliche Domain, die die installierte App nicht hat: {envs}. Bereitstellung gestoppt.",
 
   "log.start_update": "Deploy von {repo}:{tag} -> Server {server} ({kind}), {domain}",
   "log.start_install": "Installation von {repo}:{tag} -> Server {server} ({kind}), {domain}",
@@ -238,5 +246,6 @@
   "log.error": "FEHLER: {message}",
   "log.unexpected": "FEHLER: unerwarteter Anwendungsfehler",
   "log.timeout": "[Zeitlimit von 20 Minuten überschritten, wird abgebrochen]",
-  "log.cli_start_failed": "Cloudron CLI kann nicht gestartet werden: {message}"
+  "log.cli_start_failed": "Cloudron CLI kann nicht gestartet werden: {message}",
+  "log.secondary_domain": "Zusätzliche Domain „{title}“ ({env}): {domain}"
 }

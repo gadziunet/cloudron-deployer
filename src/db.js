@@ -139,6 +139,9 @@ export function openDb(dataDir) {
       ALTER TABLE server_targets_new RENAME TO server_targets;
     `);
   }
+  // dodatkowe domeny aplikacji (httpPorts z manifestu) zapamiętane per repozytorium i serwer, JSON { ZMIENNA: domena }
+  const targetCols2 = db.prepare('PRAGMA table_info(server_targets)').all().map((c) => c.name);
+  if (!targetCols2.includes('secondary_domains')) db.exec('ALTER TABLE server_targets ADD COLUMN secondary_domains TEXT');
   const depCols2 = db.prepare('PRAGMA table_info(deployments)').all().map((c) => c.name);
   if (!depCols2.includes('account_id')) {
     db.exec('ALTER TABLE deployments ADD COLUMN account_id INTEGER');

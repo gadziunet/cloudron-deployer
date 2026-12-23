@@ -317,6 +317,84 @@ test('instalacja wymaga pełnej domeny, a zła operacja jest odrzucona', async (
 });
 
 
+// --- Dodatkowe domeny (httpPorts w manifeście)
+const withPorts = () => JSON.stringify({
+  id: 'com.example.aplikacja', version: '0.3.1',
+  httpPorts: { API_DOMAIN: { title: 'Adres API', description: 'Domena dla API', containerPort: 8080, defaultValue: 'api' } },
+});
+const secondaryQuery = (extra = {}) => new URLSearchParams({
+  account: String(body.account_id), repo: body.repo, tag: 'v0.3.1', server_id: String(serverId), ...extra,
+}).toString();
+
+test('dodatkowe domeny: lista z manifestu z propozycją domeny, pusta bez httpPorts', async () => {
+  reset();
+  let r = await (await call('GET', `/api/repo/secondary?${secondaryQuery()}`)).json();
+  assert.deepEqual(r.ports, []);
+  manifest = withPorts();
+  r = await (await call('GET', `/api/repo/secondary?${secondaryQuery({ domain: 'app.example.com' })}`)).json();
+  assert.deepEqual(r.ports, [{ env: 'API_DOMAIN', title: 'Adres API', description: 'Domena dla API', value: 'api.example.com' }]);
+  assert.equal((await call('GET', `/api/repo/secondary?${secondaryQuery({ tag: '--zly' })}`)).status, 400);
+});
+
+test('instalacja z dodatkową domeną: --secondary-domains w CLI, wpis w logu, domena zapamiętana', async () => {
+  reset(); appsOnServer = []; manifest = withPorts();
+  const r = await deploy({ ...body, action: 'install', secondary_domains: { API_DOMAIN: 'API.example.com' } });
+  assert.equal(r.status, 202);
+  const row = await waitDone((await r.json()).id);
+  assert.equal(row.status, 'success');
+  assert.deepEqual(cliCalls[0].args, ['--server', 'test.example.com', '--wait-timeout', '15m', 'install',
+    '--location', 'app-dev.example.com', '--secondary-domains', 'API_DOMAIN=api.example.com',
+    '--image', 'ghcr.io/przyklad/aplikacja-a:v0.3.1']);
+  assert.match(row.log, /Dodatkowa domena „Adres API” \(API_DOMAIN\): api\.example\.com/);
+  const q = await (await call('GET', `/api/repo/secondary?${secondaryQuery()}`)).json();
+  assert.equal(q.ports[0].value, 'api.example.com');
+});
+
+test('instalacja bez wymaganej dodatkowej domeny: błąd przed CLI', async () => {
+  reset(); appsOnServer = []; manifest = withPorts();
+  await call('PUT', `/api/repo/targets/${serverId}`, { account_id: body.account_id, repo: body.repo, app_domain: 'app-dev.example.com' });
+  app.db.prepare('UPDATE server_targets SET secondary_domains = NULL').run();
+  const row = await waitDone((await (await deploy({ ...body, action: 'install' })).json()).id);
+  assert.equal(row.status, 'failed');
+  assert.match(row.log, /Brak dodatkowej domeny „Adres API” \(API_DOMAIN\)/);
+  assert.equal(cliCalls.length, 0);
+});
+
+test('błędne dodatkowe domeny: niepełna, powtórzona, taka jak główna, zła nazwa zmiennej', async () => {
+  reset(); appsOnServer = []; manifest = withPorts();
+  for (const sd of [{ API_DOMAIN: 'api' }, { API_DOMAIN: 'app-dev.example.com' },
+    { API_DOMAIN: 'x.example.com', OTHER: 'x.example.com' }, { 'zla-nazwa': 'x.example.com' }, { API_DOMAIN: 'x.example.com:8080' }, ['x']]) {
+    const r = await deploy({ ...body, action: 'install', secondary_domains: sd });
+    assert.equal(r.status, 400, JSON.stringify(sd));
+  }
+  assert.equal(cliCalls.length, 0);
+});
+
+test('dodatkowa domena spoza domen Cloudrona: błąd z listą domen', async () => {
+  reset(); appsOnServer = []; manifest = withPorts();
+  const row = await waitDone((await (await deploy({ ...body, action: 'install', secondary_domains: { API_DOMAIN: 'api.inna.org' } })).json()).id);
+  assert.equal(row.status, 'failed');
+  assert.match(row.log, /nie ma domeny pasującej do api\.inna\.org/);
+  assert.equal(cliCalls.length, 0);
+});
+
+test('aktualizacja: domeny z Cloudrona zostają, nowa domena w manifeście zatrzymuje wdrożenie', async () => {
+  reset(); manifest = withPorts();
+  appsOnServer = [{ id: '11111111-2222-3333-4444-555555555555', fqdn: 'app-dev.example.com',
+    secondaryDomains: [{ environmentVariable: 'API_DOMAIN', fqdn: 'api.example.com' }] }];
+  let row = await waitDone((await (await deploy(body)).json()).id);
+  assert.equal(row.status, 'success');
+  assert.ok(!cliCalls[0].args.includes('--secondary-domains'));
+
+  reset(); manifest = withPorts();
+  appsOnServer = [{ id: '11111111-2222-3333-4444-555555555555', fqdn: 'app-dev.example.com', secondaryDomains: [] }];
+  row = await waitDone((await (await deploy(body)).json()).id);
+  assert.equal(row.status, 'failed');
+  assert.match(row.log, /potrzebuje dodatkowej domeny.*API_DOMAIN/);
+  assert.equal(cliCalls.length, 0);
+});
+
+
 test('wdrożenie z własnego rejestru: obraz z rejestru repozytorium, hasło rejestru ukryte w logu', async () => {
   reset();
   cliOutput = 'logowanie robot:reg-sekret\n';

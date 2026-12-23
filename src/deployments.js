@@ -8,6 +8,7 @@ export function deploymentsRouter({ db, deployer }) {
     try {
       const { id } = await deployer.start({
         account_id: req.body?.account_id, repo: req.body?.repo, tag: req.body?.tag, server_id: req.body?.server_id, action: req.body?.action,
+        secondary_domains: req.body?.secondary_domains,
       }, req.t);
       res.status(202).json({ id });
     } catch (e) {

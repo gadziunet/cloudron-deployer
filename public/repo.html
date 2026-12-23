@@ -49,6 +49,19 @@
       <a href="/history.html" data-i18n="history.title"></a>
     </div>
   </main>
+
+  <dialog id="secondary-dialog">
+    <form id="secondary-form" method="dialog">
+      <h1 data-i18n="repo.secondary_title"></h1>
+      <p class="hint" data-i18n="repo.secondary_hint"></p>
+      <div id="secondary-fields"></div>
+      <div id="secondary-error" class="error"></div>
+      <div class="actions">
+        <button type="submit" value="ok" data-i18n="repo.secondary_ok"></button>
+        <button type="submit" value="cancel" class="secondary" formnovalidate data-i18n="common.cancel"></button>
+      </div>
+    </form>
+  </dialog>
   <script type="module" src="/repo.js"></script>
 </body>
 </html>
