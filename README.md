@@ -25,6 +25,35 @@ Domyslnie: rejestr konta i sciezka `wlasciciel/nazwa`.
 Przejscie z 1.x: token GitHub z ustawien staje sie kontem Git nr 1 z rejestrem `ghcr.io`,
 zapamietane domeny i historia zostaja.
 
+## Tokeny i uprawnienia
+
+Aplikacja tylko czyta z Git i rejestrow (repozytoria, tagi, plik `CloudronManifest.json`, tagi obrazow).
+Zapis potrzebny jest tylko w Cloudronie (instalacja i aktualizacja aplikacji, wpisy rejestrow Docker).
+
+**GitHub** (takze GitHub Enterprise): token klasyczny, bo rejestr `ghcr.io` nie obsluguje tokenow
+fine-grained. GitHub -> Settings -> Developer settings -> Personal access tokens -> Tokens (classic) ->
+Generate new token (classic). Zaznacz:
+
+| Uprawnienie | Po co |
+|---|---|
+| `repo` | lista prywatnych repozytoriow, tagi i `CloudronManifest.json` (dla samych publicznych repozytoriow niepotrzebne) |
+| `read:packages` | tagi obrazow w `ghcr.io` i pobieranie obrazow przez Cloudron (synchronizacja rejestru) |
+
+**Forgejo / Gitea**: Ustawienia -> Aplikacje -> Wygeneruj nowy token. Uprawnienia (tylko odczyt):
+
+| Uprawnienie | Po co |
+|---|---|
+| `read:user` | sprawdzenie tokenu i nazwa konta |
+| `read:repository` | lista repozytoriow, tagi i `CloudronManifest.json` |
+| `read:package` | tagi obrazow we wbudowanym rejestrze i pobieranie obrazow przez Cloudron |
+
+**Wlasny rejestr obrazow** (np. Docker Registry, Harbor): uzytkownik i haslo/token z prawem pobierania (pull).
+
+**Cloudron**: token konta administratora. Cloudron -> Profil -> API Tokens -> nowy token z dostepem
+**Read and Write** (sam odczyt nie wystarczy do instalacji i aktualizacji). Token z jednego serwera nie dziala
+na innym, wiec kazdy serwer ma swoj token. Jesli token ma date waznosci, wpisz ja w ustawieniach serwera,
+a strona glowna ostrzeze przed jej koncem.
+
 ## Jezyki
 
 Interfejs, komunikaty bledow i log wdrozenia: angielski, polski, niemiecki. Jezyk wybiera sie
