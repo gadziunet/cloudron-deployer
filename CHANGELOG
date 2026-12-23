@@ -4,4 +4,7 @@
 * User interface in English, Polish and German
 * Several Git accounts and image registries, registry and image path per repository
 * Forgejo and Gitea accounts with their built-in container registry
+* Additional domains (httpPorts in the manifest): dialog on install, remembered per repository and server
+* Choose which repositories are shown on the home page ("Repositories" button next to each Git account)
+* Express 5
 * Fix: Cloudron backups of the database (sqlite3 added to the image)
