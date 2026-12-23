@@ -90,8 +90,9 @@ dialog h1 { margin-top:0; }
 
 /* widoczne repozytoria (ustawienia) i ukryte na stronie głównej */
 .visible-list { display:flex; flex-direction:column; gap:6px; max-height:420px; overflow-y:auto; margin-top:8px; }
-.visible-row { display:flex; align-items:center; gap:10px; padding:10px 12px; background:var(--card2); border:1px solid var(--line); border-radius:10px; cursor:pointer; margin:0; }
-.visible-row input { width:auto; margin:0; }
+.visible-row { display:flex; align-items:center; gap:10px; padding:10px 12px; background:var(--card2); border:1px solid var(--line); border-radius:10px; cursor:pointer; margin:0; color:var(--text); font-size:1rem; }
+#visible-dialog { width:min(40rem, calc(100% - 2rem)); }
+.visible-row input { width:auto; height:auto; min-height:0; padding:0; margin:0; flex:none; }
 .visible-row small { color:var(--muted); display:block; font-size:.85rem; }
 .show-hidden { display:flex; align-items:center; gap:8px; margin:8px 0; color:var(--muted); }
 .show-hidden input { width:auto; margin:0; }

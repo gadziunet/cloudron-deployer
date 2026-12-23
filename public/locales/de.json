@@ -13,6 +13,7 @@
   "common.check": "Prüfen",
   "common.none": "keine",
   "common.change_in_settings": "In den Einstellungen ändern",
+  "common.close": "Schließen",
 
   "expiry.none": "kein Ablaufdatum",
   "expiry.expired": "ABGELAUFEN {date}",
@@ -150,11 +151,12 @@
   "settings.password_repeat": "Neues Passwort wiederholen",
   "settings.password_save": "Passwort ändern",
   "settings.password_mismatch": "Die neuen Passwörter stimmen nicht überein.",
-  "settings.visible_repos": "Sichtbare Repositories",
   "settings.visible_repos_hint": "Ausgewählte Repositories werden auf der Startseite angezeigt. Neue Repositories sind sofort sichtbar.",
   "settings.visible_all": "Alle auswählen",
   "settings.visible_none": "Alle abwählen",
   "settings.visible_count": "Sichtbar: {shown} von {all}",
+  "settings.account_repos": "Repositories",
+  "settings.visible_title": "Sichtbare Repositories: {name}",
 
   "alerts.subject_server": "Token des Servers {name}",
   "alerts.expired": "{subject} ist am {date} abgelaufen",

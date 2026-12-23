@@ -92,6 +92,7 @@ async function loadAccounts() {
         tokenBox),
       el('span', { class: 'actions' },
         checkButton(`/api/git-accounts/${a.id}/check`, status, (r) => t('settings.check_ok_login', { login: r.login })),
+        el('button', { class: 'secondary', textContent: t('settings.account_repos'), onclick: () => openVisible(a) }),
         el('button', { class: 'secondary', textContent: t('settings.change_token'), onclick: () => { tokenBox.hidden = !tokenBox.hidden; } }),
         deleteButton(t('settings.confirm_delete_account', { name: a.name }), `/api/git-accounts/${a.id}`))));
   }
@@ -257,23 +258,25 @@ $('password-form').addEventListener('submit', async (e) => {
   } catch (err) { say($('password-msg'), err.message); }
 });
 
-// --- Widoczne repozytoria: zaznaczone są na stronie głównej, nowe widoczne od razu
+// --- Widoczne repozytoria: okno z repozytoriami jednego konta (przycisk "Repozytoria" przy koncie).
+// Zaznaczone są na stronie głównej, nowe widoczne od razu.
 let visibleRepos = [];
-const repoKey = (r) => `${r.account_id}/${r.full_name}`;
+
+function filteredVisible() {
+  const q = $('visible-filter').value.trim().toLowerCase();
+  return visibleRepos.filter((r) => r.full_name.toLowerCase().includes(q));
+}
 
 function renderVisible() {
   const box = $('visible-list');
-  const q = $('visible-filter').value.trim().toLowerCase();
-  const multiAccount = new Set(visibleRepos.map((r) => r.account_id)).size > 1;
   box.textContent = '';
-  const shown = visibleRepos.filter((r) => r.full_name.toLowerCase().includes(q));
+  const shown = filteredVisible();
   if (!shown.length) box.append(t('index.empty'));
   for (const r of shown) {
-    const id = `vis-${repoKey(r)}`;
-    const box1 = el('input', { type: 'checkbox', id, checked: !r.hidden });
-    box1.addEventListener('change', () => saveVisible([r], !box1.checked));
-    box.append(el('label', { class: 'visible-row', htmlFor: id }, box1,
-      el('span', {}, r.full_name, multiAccount ? el('small', { textContent: r.account_name }) : '')));
+    const id = `vis-${r.account_id}-${r.full_name}`;
+    const check = el('input', { type: 'checkbox', id, checked: !r.hidden });
+    check.addEventListener('change', () => saveVisible([r], !check.checked));
+    box.append(el('label', { class: 'visible-row', htmlFor: id }, check, el('span', { textContent: r.full_name })));
   }
   const hiddenCount = visibleRepos.filter((r) => r.hidden).length;
   $('visible-count').textContent = t('settings.visible_count', { shown: visibleRepos.length - hiddenCount, all: visibleRepos.length });
@@ -290,21 +293,28 @@ async function saveVisible(list, hidden) {
   renderVisible();
 }
 
-async function loadVisible() {
+async function openVisible(account) {
+  visibleRepos = [];
+  $('visible-title').textContent = t('settings.visible_title', { name: account.name });
+  $('visible-filter').value = '';
+  $('visible-msg').textContent = '';
+  $('visible-count').textContent = '';
+  $('visible-list').textContent = t('common.loading');
+  $('visible-dialog').showModal();
   try {
-    ({ repos: visibleRepos } = await api('/api/repos'));
+    const { repos, errors } = await api('/api/repos');
+    const err = errors.find((e) => e.account_id === account.id);
+    if (err) { $('visible-list').textContent = ''; say($('visible-msg'), err.error); return; }
+    visibleRepos = repos.filter((r) => r.account_id === account.id);
     renderVisible();
-  } catch (e) { $('visible-list').textContent = e.message; }
+  } catch (e) { $('visible-list').textContent = ''; say($('visible-msg'), e.message); }
 }
 
-const filteredVisible = () => {
-  const q = $('visible-filter').value.trim().toLowerCase();
-  return visibleRepos.filter((r) => r.full_name.toLowerCase().includes(q));
-};
 $('visible-filter').addEventListener('input', renderVisible);
 $('visible-all').addEventListener('click', () => saveVisible(filteredVisible(), false));
 $('visible-none').addEventListener('click', () => saveVisible(filteredVisible(), true));
-loadVisible();
+$('visible-close').addEventListener('click', () => $('visible-dialog').close());
+
 
 providerChanged();
 loadAll();
