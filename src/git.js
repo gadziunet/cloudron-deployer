@@ -105,6 +105,12 @@ function makeGithubClient({ url, token, fetchFn }) {
       return data.map((t) => t.name);
     },
 
+    // Data tagu git (data commita, na który wskazuje), ISO albo null
+    async tagDate(repo, tag) {
+      const data = await get(`/repos/${split(repo)}/commits/${encodeURIComponent(tag)}`);
+      return data?.commit?.committer?.date || data?.commit?.author?.date || null;
+    },
+
     // Plik z repozytorium (tekst). ref pusty = domyślna gałąź
     async getFile(repo, filePath, ref) {
       const query = ref ? `?ref=${encodeURIComponent(ref)}` : '';
@@ -153,6 +159,11 @@ function makeGiteaClient({ url, token, fetchFn }) {
         if (chunk.length < PAGE) break;
       }
       return names;
+    },
+
+    async tagDate(repo, tag) {
+      const data = await get(`/repos/${split(repo)}/tags/${encodeURIComponent(tag)}`);
+      return data?.commit?.created || null;
     },
 
     async getFile(repo, filePath, ref) {

@@ -47,6 +47,9 @@
   "index.public": "public",
   "index.go_settings": "Go to settings",
   "index.show_hidden": "Show hidden ({count})",
+  "index.latest": "Latest: {tag} · {date}",
+  "index.latest_no_date": "Latest: {tag}",
+  "index.no_version": "No version yet",
 
   "history.title": "Deploy history",
   "history.empty": "No deploys yet.",

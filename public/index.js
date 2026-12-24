@@ -1,4 +1,5 @@
 import { api, el, initHeader, showAlerts, t } from './common.js';
+import { lang } from './i18n.js';
 
 initHeader();
 
@@ -26,8 +27,52 @@ function render() {
     box.append(el('a', { class: r.hidden ? 'repo is-hidden' : 'repo', href },
       el('span', {}, r.full_name,
         el('small', { textContent: r.description }),
+        latestLine(r),
         multi() ? el('small', { class: 'account', textContent: r.account_name }) : ''),
       el('span', { class: 'muted', textContent: t(r.private ? 'index.private' : 'index.public') })));
+  }
+}
+
+// --- Najnowsza wersja i kiedy się pojawiła: wczytywane po kolei (po 4 naraz), zapamiętane do odświeżenia strony
+const latest = new Map();
+const queue = [];
+let running = 0;
+const keyOf = (r) => `${r.account_id}/${r.full_name}`;
+const dateFmt = new Intl.DateTimeFormat(lang, {
+  day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit',
+});
+
+function latestText(info) {
+  if (!info) return t('common.loading');
+  if (info.error || !info.tag) return t('index.no_version');
+  return info.date
+    ? t('index.latest', { tag: info.tag, date: dateFmt.format(new Date(info.date)) })
+    : t('index.latest_no_date', { tag: info.tag });
+}
+
+function latestLine(r) {
+  const key = keyOf(r);
+  const line = el('small', { class: 'latest', textContent: latestText(latest.get(key)) });
+  line.dataset.key = key;
+  if (!latest.has(key) && !queue.some((q) => keyOf(q) === key)) { queue.push(r); pump(); }
+  return line;
+}
+
+function pump() {
+  while (running < 4 && queue.length) {
+    const r = queue.shift();
+    running++;
+    const q = new URLSearchParams({ account: String(r.account_id), repo: r.full_name });
+    api(`/api/repo/latest?${q}`)
+      .then((info) => latest.set(keyOf(r), info))
+      .catch(() => latest.set(keyOf(r), { error: true }))
+      .finally(() => {
+        running--;
+        for (const line of document.querySelectorAll('small.latest')) {
+          if (line.dataset.key === keyOf(r)) line.textContent = latestText(latest.get(keyOf(r)));
+        }
+        pump();
+      });
   }
 }
 

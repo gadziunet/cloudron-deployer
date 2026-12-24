@@ -47,6 +47,9 @@
   "index.public": "öffentlich",
   "index.go_settings": "Zu den Einstellungen",
   "index.show_hidden": "Ausgeblendete anzeigen ({count})",
+  "index.latest": "Neueste: {tag} · {date}",
+  "index.latest_no_date": "Neueste: {tag}",
+  "index.no_version": "Noch keine Version",
 
   "history.title": "Deploy-Verlauf",
   "history.empty": "Noch keine Deploys.",

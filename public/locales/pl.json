@@ -47,6 +47,9 @@
   "index.public": "publiczne",
   "index.go_settings": "Przejdź do ustawień",
   "index.show_hidden": "Pokaż ukryte ({count})",
+  "index.latest": "Najnowsza: {tag} · {date}",
+  "index.latest_no_date": "Najnowsza: {tag}",
+  "index.no_version": "Brak wersji",
 
   "history.title": "Historia wdrożeń",
   "history.empty": "Nie było jeszcze żadnych wdrożeń.",

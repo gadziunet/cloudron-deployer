@@ -98,6 +98,21 @@ export function reposRouter({ db, accounts, registries }) {
     res.json({ latest: latestTag(tags), tags, warning: warning ? req.t(warning.key, warning.params) : null });
   }));
 
+  // Najnowsza wersja repozytorium (jak na stronie repozytorium) i kiedy się pojawiła (data tagu git).
+  // Data null, gdy tag jest tylko w rejestrze obrazów albo serwer Git jej nie podał.
+  router.get('/repo/latest', wrap(async (req, res) => {
+    const { account, repo } = pick(req.query);
+    const { git } = accounts.client(account.id);
+    const target = registries.forRepo(account.id, repo);
+    const { names } = await listDeployableTags({ git, repo, target, registries });
+    const tag = latestTag(sortTags(names));
+    let date = null;
+    if (tag) {
+      try { date = await git.tagDate(repo, tag); } catch { date = null; }
+    }
+    res.json({ tag, date });
+  }));
+
   // Rejestr i obraz dla repozytorium (puste = domyślne)
   router.put('/repo/image', wrap(async (req, res) => {
     const { account, repo } = pick(req.body);

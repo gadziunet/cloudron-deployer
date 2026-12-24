@@ -28,6 +28,9 @@ const fakeFetch = async (url, opts = {}) => {
   if (u.startsWith('https://api.github.com/repos/przyklad/aplikacja-a/tags')) {
     return json(200, [{ name: 'v0.9.0' }, { name: 'v0.10.0' }, { name: 'v1.0.0-rc1' }, { name: 'v0.3.1' }, { name: 'nightly' }]);
   }
+  if (u === 'https://api.github.com/repos/przyklad/aplikacja-a/commits/v0.10.0') {
+    return json(200, { commit: { committer: { date: '2026-12-20T09:30:00Z' } } });
+  }
   if (u.startsWith('https://ghcr.io/token')) return ghcrTags === null ? json(403, {}) : json(200, { token: 'b' });
   if (u.startsWith('https://ghcr.io/v2/przyklad/aplikacja-a/tags/list')) {
     return opts.headers?.Authorization ? json(200, { tags: ghcrTags }) : json(401, {});
@@ -131,6 +134,16 @@ test('domena aplikacji jest zapamiętywana osobno dla każdego serwera', async (
   assert.equal((await get())[s1], 'app-dev2.example.com');
   assert.equal((await put(9999, 'x.example.com')).status, 404);
   assert.equal((await put(s1, 'zly adres')).status, 400);
+});
+
+test('najnowsza wersja repozytorium z datą tagu, bez daty gdy serwer jej nie poda', async () => {
+  const r = await call('GET', `/api/repo/latest?account=${accountId}&repo=przyklad/aplikacja-a`);
+  assert.equal(r.status, 200);
+  const data = await r.json();
+  assert.equal(data.tag, 'v0.10.0');
+  assert.equal(data.date, '2026-12-20T09:30:00Z');
+  assert.equal((await call('GET', '/api/repo/latest?account=999&repo=przyklad/aplikacja-a')).status, 404);
+  assert.equal((await call('GET', `/api/repo/latest?account=${accountId}&repo=../zle`)).status, 400);
 });
 
 test('ukrywanie repozytoriów: zapis, pole hidden w liście, odkrycie, błędne dane', async () => {
