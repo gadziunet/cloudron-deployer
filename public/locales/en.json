@@ -160,6 +160,9 @@
   "settings.visible_count": "Visible: {shown} of {all}",
   "settings.account_repos": "Repositories",
   "settings.visible_title": "Visible repositories: {name}",
+  "settings.accounts_hint": "GitHub, Forgejo and Gitea accounts the app reads repositories, tags and CloudronManifest.json from. The \"Repositories\" button chooses which repositories of the account are shown on the home page.",
+  "settings.servers_hint": "Cloudron servers you deploy apps to. For a production server the app asks for confirmation before deploying. Before a token expires, the home page shows a warning.",
+  "settings.password_hint": "Password of the login account (Docker Compose). After a change, all sessions are signed out and you need to sign in again.",
 
   "alerts.subject_server": "Token of server {name}",
   "alerts.expired": "{subject} expired on {date}",
