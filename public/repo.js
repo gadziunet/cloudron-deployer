@@ -1,4 +1,5 @@
 import { api, el, initHeader, statusInfo, followDeployment, showAlerts, t } from './common.js';
+import { fmtDateTime } from './i18n.js';
 
 initHeader();
 const $ = (id) => document.getElementById(id);
@@ -27,6 +28,22 @@ function showServer() {
   $('domain-hint').textContent = domain
     ? t('repo.domain_remembered')
     : t('repo.domain_first');
+}
+
+// Zapamiętanie wybranego serwera w bazie aplikacji (działa na każdym urządzeniu i po restarcie)
+async function saveServer(serverId) {
+  if (!serverId) return;
+  try {
+    await api('/api/repo/server', { method: 'PUT', body: JSON.stringify({ account_id: accountId, repo: name, server_id: Number(serverId) }) });
+    try { localStorage.removeItem(`server:${key}`); } catch { /* brak pamięci przeglądarki */ }
+  } catch (e) { $('error').textContent = e.message; }
+}
+
+// Linia "Ostatnio wdrożono: serwer · domena · tag · data" z historii
+function showLastDeploy(last) {
+  $('last-deploy').textContent = last
+    ? t('repo.last_deploy', { server: last.server_name || '?', domain: last.app_domain || '?', tag: last.tag, date: fmtDateTime(last.finished_at) })
+    : t('repo.last_deploy_none');
 }
 
 async function saveDomain() {
@@ -97,10 +114,15 @@ async function init() {
     for (const s of servers) {
       $('server').append(el('option', { value: String(s.id), textContent: `${s.name} (${kindFull(s.kind)})` }));
     }
-    // ostatnio wybrany serwer dla tego repozytorium
-    let saved = null;
-    try { saved = localStorage.getItem(`server:${key}`); } catch { /* brak pamięci przeglądarki */ }
+    // ostatnio wybrany serwer dla tego repozytorium: zapisany w bazie aplikacji,
+    // a dla starszych instalacji jednorazowo przeniesiony z pamięci przeglądarki
+    let saved = info.server_id ? String(info.server_id) : null;
+    if (!saved) {
+      try { saved = localStorage.getItem(`server:${key}`); } catch { /* brak pamięci przeglądarki */ }
+      if (saved && servers.some((s) => String(s.id) === saved)) saveServer(saved);
+    }
     if (saved && servers.some((s) => String(s.id) === saved)) $('server').value = saved;
+    showLastDeploy(info.last_deploy);
     showServer();
   } catch (e) { $('error').textContent = e.message; return; }
   loadTags();
@@ -207,7 +229,7 @@ async function run(action) {
 $('deploy').addEventListener('click', () => run('update'));
 $('install').addEventListener('click', () => run('install'));
 $('server').addEventListener('change', () => {
-  try { localStorage.setItem(`server:${key}`, $('server').value); } catch { /* brak pamięci przeglądarki */ }
+  saveServer($('server').value);
   showServer();
 });
 $('domain').addEventListener('change', saveDomain);

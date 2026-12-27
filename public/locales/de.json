@@ -67,6 +67,8 @@
   "repo.no_servers": "Keine Server. Füge einen Server in den Einstellungen hinzu.",
   "repo.domain_remembered": "Für dieses Repository und diesen Server gespeichert.",
   "repo.domain_first": "Beim ersten Mal die Domain eingeben, sie wird gespeichert.",
+  "repo.last_deploy": "Zuletzt bereitgestellt: {server} · {domain} · {tag} · {date}",
+  "repo.last_deploy_none": "Zuletzt bereitgestellt: noch keine erfolgreiche Bereitstellung.",
   "repo.saved": "Gespeichert.",
   "repo.no_name": "Repository-Name fehlt.",
   "repo.no_tags": "Kein Image in der Registry und kein Git-Tag gefunden.",

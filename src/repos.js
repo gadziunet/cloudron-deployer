@@ -5,7 +5,7 @@ import { normalizeImage } from './registry-client.js';
 import { defaultImage } from './registry.js';
 import { sortTags, latestTag } from './tags.js';
 import { listDeployableTags } from './deployable.js';
-import { loadManifest, secondaryPorts, suggestDomain, TAG_RE } from './deploy.js';
+import { loadManifest, saveRepoServer, secondaryPorts, suggestDomain, TAG_RE } from './deploy.js';
 
 export function reposRouter({ db, accounts, registries }) {
   const router = express.Router();
@@ -81,11 +81,19 @@ export function reposRouter({ db, accounts, registries }) {
     for (const r of db.prepare('SELECT server_id, app_domain FROM server_targets WHERE account_id = ? AND repo = ?').all(account.id, repo)) {
       targets[r.server_id] = r.app_domain;
     }
+    // ostatnie udane wdrożenie tego repozytorium (serwer, domena, tag, data)
+    const last = db.prepare(`SELECT tag, server_name, app_domain, finished_at FROM deployments
+      WHERE account_id = ? AND repo = ? AND status = 'success' ORDER BY id DESC LIMIT 1`).get(account.id, repo) || null;
+    // wybrany serwer: zapisany w bazie, a gdy go nie ma, serwer z ostatniego udanego wdrożenia
+    let serverId = db.prepare('SELECT server_id FROM repo_servers WHERE account_id = ? AND repo = ?').get(account.id, repo)?.server_id;
+    if (!serverId && last) serverId = db.prepare('SELECT id FROM servers WHERE name = ?').get(last.server_name)?.id;
     res.json({
       account: { id: account.id, name: account.name, provider: account.provider, url: account.url },
       repo,
       image: imageInfo(account, repo),
       targets,
+      server_id: serverId ?? null,
+      last_deploy: last,
     });
   }));
 
@@ -151,6 +159,15 @@ export function reposRouter({ db, accounts, registries }) {
       value: saved[p.env] || suggestDomain(p.default_value, main),
     }));
     res.json({ ports });
+  }));
+
+  // Zapamiętanie wybranego serwera dla repozytorium
+  router.put('/repo/server', wrap(async (req, res) => {
+    const { account, repo } = pick(req.body);
+    const serverId = Number(req.body?.server_id);
+    if (!db.prepare('SELECT 1 FROM servers WHERE id = ?').get(serverId)) throw new UserError('errors.no_such_server', 404);
+    saveRepoServer(db, account.id, repo, serverId);
+    res.json({ server_id: serverId });
   }));
 
   router.put('/repo/targets/:serverId', wrap(async (req, res) => {

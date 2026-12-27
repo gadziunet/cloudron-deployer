@@ -67,6 +67,8 @@
   "repo.no_servers": "No servers. Add a server in settings.",
   "repo.domain_remembered": "Remembered for this repository and server.",
   "repo.domain_first": "Enter the domain the first time, it will be remembered.",
+  "repo.last_deploy": "Last deployed: {server} · {domain} · {tag} · {date}",
+  "repo.last_deploy_none": "Last deployed: no successful deployment yet.",
   "repo.saved": "Saved.",
   "repo.no_name": "Missing repository name.",
   "repo.no_tags": "No image in the registry and no git tag found.",

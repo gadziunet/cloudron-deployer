@@ -67,6 +67,8 @@
   "repo.no_servers": "Brak serwerów. Dodaj serwer w ustawieniach.",
   "repo.domain_remembered": "Zapamiętana dla tego repozytorium i serwera.",
   "repo.domain_first": "Przy pierwszym razie wpisz domenę, zostanie zapamiętana.",
+  "repo.last_deploy": "Ostatnio wdrożono: {server} · {domain} · {tag} · {date}",
+  "repo.last_deploy_none": "Ostatnio wdrożono: jeszcze nie było udanego wdrożenia.",
   "repo.saved": "Zapamiętano.",
   "repo.no_name": "Brak nazwy repozytorium.",
   "repo.no_tags": "Nie znaleziono żadnego obrazu w rejestrze ani tagu git.",

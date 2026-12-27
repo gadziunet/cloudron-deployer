@@ -7,4 +7,6 @@
 * Additional domains (httpPorts in the manifest): dialog on install, remembered per repository and server
 * Choose which repositories are shown on the home page ("Repositories" button next to each Git account)
 * Express 5
+* Repository page: the chosen server is saved in the app database (works on every device and browser), with the server of the last successful deployment as fallback
+* Repository page: "Last deployed" line with server, domain, tag and date
 * Fix: Cloudron backups of the database (sqlite3 added to the image)

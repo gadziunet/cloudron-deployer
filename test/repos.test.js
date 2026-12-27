@@ -136,6 +136,31 @@ test('domena aplikacji jest zapamiętywana osobno dla każdego serwera', async (
   assert.equal((await put(s1, 'zly adres')).status, 400);
 });
 
+test('wybrany serwer jest zapamiętywany w bazie, a bez wyboru brany z ostatniego udanego wdrożenia', async () => {
+  const repo = 'przyklad/aplikacja-a';
+  const add = (n) => Number(db.prepare("INSERT INTO servers(name, address, token_enc) VALUES (?, ?, 'x')").run(n, `${n}.example.com`).lastInsertRowid);
+  const sa = add('wybor-a');
+  const sb = add('wybor-b');
+  const info = async () => (await call('GET', `/api/repo?account=${accountId}&repo=${repo}`)).json();
+  db.prepare('DELETE FROM repo_servers').run();
+  assert.equal((await info()).server_id, null);
+  assert.equal((await info()).last_deploy, null);
+  // ostatnie udane wdrożenie: serwer i domena z historii
+  db.prepare("INSERT INTO deployments(account_id, repo, tag, environment, server_name, app_domain, status, finished_at) VALUES (?, ?, 'v1.0.0', 'testowa', 'wybor-b', 'app.example.com', 'success', '2026-12-27 10:00:00')").run(accountId, repo);
+  db.prepare("INSERT INTO deployments(account_id, repo, tag, environment, server_name, app_domain, status) VALUES (?, ?, 'v1.0.1', 'testowa', 'wybor-a', 'zle.example.com', 'failed')").run(accountId, repo);
+  let i = await info();
+  assert.equal(i.server_id, sb);
+  assert.equal(i.last_deploy.server_name, 'wybor-b');
+  assert.equal(i.last_deploy.app_domain, 'app.example.com');
+  assert.equal(i.last_deploy.tag, 'v1.0.0');
+  // wybór zapisany w bazie ma pierwszeństwo
+  const r = await call('PUT', '/api/repo/server', { account_id: accountId, repo, server_id: sa });
+  assert.equal(r.status, 200);
+  assert.equal((await info()).server_id, sa);
+  assert.equal((await call('PUT', '/api/repo/server', { account_id: accountId, repo, server_id: 9999 })).status, 404);
+  db.prepare('DELETE FROM deployments').run();
+});
+
 test('najnowsza wersja repozytorium z datą tagu, bez daty gdy serwer jej nie poda', async () => {
   const r = await call('GET', `/api/repo/latest?account=${accountId}&repo=przyklad/aplikacja-a`);
   assert.equal(r.status, 200);

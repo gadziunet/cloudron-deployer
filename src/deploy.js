@@ -297,6 +297,7 @@ export function makeDeployer({ db, vault, accounts, registries, fetchFn, runCli 
       "INSERT INTO deployments(account_id, repo, tag, environment, server_name, app_domain, status, action) VALUES (?, ?, ?, ?, ?, ?, 'running', ?)"
     ).run(account.id, repo, tag, server.kind, server.name, dest.app_domain, action);
     const id = Number(info.lastInsertRowid);
+    saveRepoServer(db, account.id, repo, server.id);
 
     const done = run(id, {
       repo, tag, server,
@@ -313,4 +314,10 @@ export function makeDeployer({ db, vault, accounts, registries, fetchFn, runCli 
   }
 
   return { start };
+}
+
+// Ostatnio wybrany serwer dla repozytorium (strona repozytorium i każde wdrożenie)
+export function saveRepoServer(db, accountId, repo, serverId) {
+  db.prepare(`INSERT INTO repo_servers(account_id, repo, server_id) VALUES (?, ?, ?)
+    ON CONFLICT(account_id, repo) DO UPDATE SET server_id = excluded.server_id`).run(accountId, repo, serverId);
 }

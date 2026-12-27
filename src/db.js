@@ -146,6 +146,14 @@ export function openDb(dataDir) {
     PRIMARY KEY (account_id, repo)
   )`);
 
+  // ostatnio wybrany serwer dla repozytorium (wcześniej tylko w localStorage przeglądarki)
+  db.exec(`CREATE TABLE IF NOT EXISTS repo_servers (
+    account_id INTEGER NOT NULL REFERENCES git_accounts(id) ON DELETE CASCADE,
+    repo TEXT NOT NULL,
+    server_id INTEGER NOT NULL REFERENCES servers(id) ON DELETE CASCADE,
+    PRIMARY KEY (account_id, repo)
+  )`);
+
   // dodatkowe domeny aplikacji (httpPorts z manifestu) zapamiętane per repozytorium i serwer, JSON { ZMIENNA: domena }
   const targetCols2 = db.prepare('PRAGMA table_info(server_targets)').all().map((c) => c.name);
   if (!targetCols2.includes('secondary_domains')) db.exec('ALTER TABLE server_targets ADD COLUMN secondary_domains TEXT');
