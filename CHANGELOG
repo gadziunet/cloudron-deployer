@@ -1,3 +1,6 @@
+[2.1.0]
+* Home page: "New version" badge when the latest version is newer than the last successful deployment in the history
+
 [2.0.0]
 * Login: Cloudron (OIDC) when installed on Cloudron, one account with username and password in Docker Compose
 * Cloudron community package
@@ -9,5 +12,4 @@
 * Express 5
 * Repository page: the chosen server is saved in the app database (works on every device and browser), with the server of the last successful deployment as fallback
 * Repository page: "Last deployed" line with server, domain, tag and date
-* Home page: "New version" badge when the latest version is newer than the last successful deployment in the history
 * Fix: Cloudron backups of the database (sqlite3 added to the image)
