@@ -25,11 +25,11 @@ function render() {
   for (const r of shown) {
     const href = `/repo.html?account=${r.account_id}&name=${encodeURIComponent(r.full_name)}`;
     box.append(el('a', { class: r.hidden ? 'repo is-hidden' : 'repo', href },
-      el('span', {}, r.full_name,
+      el('span', {}, el('strong', { class: 'repo-name', textContent: r.full_name }),
         el('small', { textContent: r.description }),
         latestLine(r),
         multi() ? el('small', { class: 'account', textContent: r.account_name }) : ''),
-      el('span', { class: 'muted', textContent: t(r.private ? 'index.private' : 'index.public') })));
+      el('span', { class: 'badge muted', textContent: t(r.private ? 'index.private' : 'index.public') })));
   }
 }
 

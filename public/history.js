@@ -16,7 +16,7 @@ async function load() {
     const head = el('div', { class: 'row clickable' },
       el('span', {}, `${d.repo}:${d.tag}${d.action === 'install' ? ` (${t('history.install')})` : ''}`,
         el('small', { textContent: `${kind} · ${d.server_name || '?'} · ${d.app_domain || '?'} · ${fmtDateTime(d.started_at)}` })),
-      el('span', { class: st.cls, textContent: st.text }));
+      el('span', { class: `badge ${st.cls}`, textContent: st.text }));
     head.addEventListener('click', async () => {
       if (log.hidden) log.textContent = (await api(`/api/deployments/${d.id}`)).log || t('history.empty_log');
       log.hidden = !log.hidden;

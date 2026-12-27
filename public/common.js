@@ -43,7 +43,10 @@ export function initHeader() {
       toggle.textContent = open ? '✕' : '☰';
     },
   });
-  header.replaceChildren(el('a', { class: 'brand', href: '/', textContent: 'Cloudron Deployer' }), toggle, nav);
+  const version = el('span', { class: 'version', title: t('nav.version') });
+  header.replaceChildren(el('span', { class: 'brand-box' }, el('a', { class: 'brand', href: '/', textContent: 'Cloudron Deployer' }), version), toggle, nav);
+  // wersja aplikacji w rogu nagłówka
+  api('/api/me').then((me) => { if (me.version) version.textContent = `v${me.version}`; }).catch(() => {});
 }
 
 // Tekst i kolor dla daty ważności tokenu (YYYY-MM-DD lub null)

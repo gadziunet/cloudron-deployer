@@ -1,5 +1,7 @@
 [2.1.0]
 * Home page: "New version" badge when the latest version is newer than the last successful deployment in the history
+* App version shown in the header
+* Clearer look: wider layout, status badges, calmer warnings, smaller buttons in settings
 
 [2.0.0]
 * Login: Cloudron (OIDC) when installed on Cloudron, one account with username and password in Docker Compose

@@ -10,7 +10,9 @@ RUN npm ci --omit=dev
 COPY src ./src
 COPY public ./public
 COPY start.sh ./start.sh
-ENV NODE_ENV=production DATA_DIR=/data PORT=3000
+# Wersja z tagu wydania (GitHub Actions), pokazywana w nagłówku aplikacji
+ARG APP_VERSION=
+ENV NODE_ENV=production DATA_DIR=/data PORT=3000 APP_VERSION=$APP_VERSION
 VOLUME /data
 EXPOSE 3000
 # Start jako root: start.sh ustawia wlasciciela katalogu danych i przechodzi na uzytkownika "node"

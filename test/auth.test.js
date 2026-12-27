@@ -63,7 +63,10 @@ test('udane logowanie: sesja HttpOnly, przekierowanie na / i dane w /api/me', as
   assert.match(res.headers.getSetCookie().find((x) => x.startsWith('wdr_sid=')), /HttpOnly/);
   const r = await me(main.base, cookie);
   assert.equal(r.status, 200);
-  assert.deepEqual(await r.json(), { name: 'Admin', email: 'admin@example.com', authMode: 'oidc' });
+  const body = await r.json();
+  assert.match(body.version, /^\d+\.\d+\.\d+/);
+  delete body.version;
+  assert.deepEqual(body, { name: 'Admin', email: 'admin@example.com', authMode: 'oidc' });
   // adres powrotu do wymiany kodu to publiczny adres aplikacji
   assert.ok(main.oidc.finished.at(-1).url.startsWith(`${TEST_URL}/auth/callback?`));
 });
@@ -220,4 +223,13 @@ test('obraz ma sqlite3, bo Cloudron robi nim kopię bazy (dodatek localstorage.s
   const m = JSON.parse(fs.readFileSync(new URL('../CloudronManifest.json', import.meta.url), 'utf8'));
   const dockerfile = fs.readFileSync(new URL('../Dockerfile', import.meta.url), 'utf8');
   if (m.addons.localstorage?.sqlite) assert.match(dockerfile, /apt-get install[^\n]*\bsqlite3\b/);
+});
+
+test('wersja aplikacji: z package.json, z tagu wydania albo z dopiskiem dla edge', async () => {
+  const { appVersion } = await import('../src/app.js');
+  const pkg = JSON.parse(fs.readFileSync(new URL('../package.json', import.meta.url), 'utf8')).version;
+  assert.equal(appVersion(''), pkg);
+  assert.equal(appVersion(pkg), pkg);
+  assert.equal(appVersion(`v${pkg}-3`), `${pkg}-3`);
+  assert.equal(appVersion('edge'), `${pkg} (edge)`);
 });

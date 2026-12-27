@@ -1,4 +1,5 @@
 import express from 'express';
+import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { openDb, migrateSettings } from './db.js';
@@ -14,6 +15,14 @@ import { makeRegistries } from './registry.js';
 import { i18nMiddleware } from './i18n.js';
 
 const publicDir = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'public');
+
+// Wersja aplikacji: z package.json, a w obrazie z tagu wydania (APP_VERSION, np. 2.1.0-1 albo edge)
+const pkgVersion = JSON.parse(fs.readFileSync(new URL('../package.json', import.meta.url), 'utf8')).version;
+export function appVersion(build = process.env.APP_VERSION) {
+  const b = String(build || '').replace(/^v/, '').trim();
+  if (!b || b === pkgVersion) return pkgVersion;
+  return b.startsWith(pkgVersion) ? b : `${pkgVersion} (${b})`;
+}
 
 export function createApp(config, log = console, { fetchFn = fetch, runCli = defaultRunCli, oidc = null } = {}) {
   const db = openDb(config.dataDir);
@@ -51,7 +60,7 @@ export function createApp(config, log = console, { fetchFn = fetch, runCli = def
 
   // --- Od tego miejsca wszystko pod /api wymaga sesji
   app.use('/api', auth.requireSession, auth.requireCsrfHeader);
-  app.get('/api/me', (req, res) => res.json({ name: req.user.name, email: req.user.email, authMode: config.authMode }));
+  app.get('/api/me', (req, res) => res.json({ name: req.user.name, email: req.user.email, authMode: config.authMode, version: appVersion() }));
   app.post('/api/logout', auth.logout);
   if (passwordMode) app.post('/api/password', auth.changePassword);
   const accounts = makeGitAccounts({ db, vault, fetchFn });

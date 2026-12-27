@@ -5,6 +5,7 @@
   "nav.logout": "Wyloguj",
   "nav.menu": "Menu",
   "nav.language": "Język",
+  "nav.version": "Wersja aplikacji",
 
   "common.loading": "Ładowanie...",
   "common.error_status": "Błąd {status}",
