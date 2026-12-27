@@ -3,7 +3,7 @@
   "id": "pl.gadziunet.cloudrondeployer",
   "title": "Cloudron Deployer",
   "tagline": "Deploy your own app images to Cloudron servers",
-  "version": "2.1.0",
+  "version": "2.1.1",
   "minBoxVersion": "9.1.0",
   "description": "file://DESCRIPTION.md",
   "changelog": "file://CHANGELOG",

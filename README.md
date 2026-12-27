@@ -2,7 +2,7 @@
 
 Aplikacja do wdrazania obrazow Docker na serwery Cloudron. Logowanie: w Cloudronie przez OIDC,
 w Docker Compose loginem i haslem.
-Stan: wersja stabilna 2.1 (koniec testow). Dalsze plany w [PLAN.md](PLAN.md).
+Stan: wersja stabilna 2.1.1 (koniec testow). Dalsze plany w [PLAN.md](PLAN.md).
 
 ## Konta Git i rejestry obrazow
 
@@ -100,14 +100,18 @@ Logowanie przez Cloudron (OIDC) dziala od razu. Klucz szyfrowania tworzy sie sam
 
 ### Wydania (dla autora)
 
-1. Tag `vX.Y.Z` (wersja stabilna, np. `v2.1.0`) albo `vX.Y.Z-N` (wersja testowa, np. `v2.1.0-1`) buduje obraz
+1. Tag `vX.Y.Z` (wersja stabilna, np. `v2.1.1`) albo `vX.Y.Z-N` (wersja testowa, np. `v2.1.0-1`) buduje obraz
    i dopisuje wersje do `CloudronVersions.json` na `main` ze stanem `testing`. Numer wersji z tagu
    trafia do obrazu (`APP_VERSION`) i widac go w naglowku aplikacji.
 2. Po sprawdzeniu: GitHub -> Actions -> "Wersja Cloudron" -> wersja + `published`.
    Tam tez mozna wycofac wersje (`revoked`).
 
 Zmiany do wersji wpisuj w `CHANGELOG` (sekcja `[X.Y.Z]`; wersje testowe `X.Y.Z-N` biora ta sama sekcje).
-Wersje podnosisz razem w `package.json`, `package-lock.json` i `CloudronManifest.json`. Opis aplikacji: `DESCRIPTION.md`,
+Wersje podnosisz razem w `package.json`, `package-lock.json` i `CloudronManifest.json`.
+
+Uwaga: Cloudron traktuje `-N` jako numer wydania pakietu, nie jako wersje testowa, wiec `X.Y.Z-N`
+jest dla niego WYZSZE niz `X.Y.Z` (np. `2.1.0` < `2.1.0-1` < `2.1.1`). Po wydaniu `X.Y.Z-N` kolejne
+wydanie to `X.Y.Z-(N+1)` albo wyzszy numer (np. `X.Y.(Z+1)`), nigdy samo `X.Y.Z`. Opis aplikacji: `DESCRIPTION.md`,
 wiadomosc po instalacji: `POSTINSTALL.md`.
 
 ## Docker Compose
