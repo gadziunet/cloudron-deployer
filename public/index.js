@@ -50,9 +50,18 @@ function latestText(info) {
     : t('index.latest_no_date', { tag: info.tag });
 }
 
+// Tekst wersji i plakietka "Nowa wersja", gdy najnowsza jest nowsza od ostatnio wdrożonej (z historii)
+function fillLatest(line, info) {
+  line.textContent = latestText(info);
+  if (info?.is_new) {
+    line.append(el('span', { class: 'badge warn-text', textContent: t('index.new_version'), title: t('index.deployed', { tag: info.deployed }) }));
+  }
+}
+
 function latestLine(r) {
   const key = keyOf(r);
-  const line = el('small', { class: 'latest', textContent: latestText(latest.get(key)) });
+  const line = el('small', { class: 'latest' });
+  fillLatest(line, latest.get(key));
   line.dataset.key = key;
   if (!latest.has(key) && !queue.some((q) => keyOf(q) === key)) { queue.push(r); pump(); }
   return line;
@@ -69,7 +78,7 @@ function pump() {
       .finally(() => {
         running--;
         for (const line of document.querySelectorAll('small.latest')) {
-          if (line.dataset.key === keyOf(r)) line.textContent = latestText(latest.get(keyOf(r)));
+          if (line.dataset.key === keyOf(r)) fillLatest(line, latest.get(keyOf(r)));
         }
         pump();
       });

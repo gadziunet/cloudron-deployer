@@ -36,3 +36,13 @@ export function sortTags(names) {
 export function latestTag(sorted) {
   return (sorted.find((t) => t.semver && !t.prerelease) || sorted[0] || null)?.name ?? null;
 }
+
+// Czy wersja `latest` jest nowsza od wdrożonej `deployed` ("v1.2.0" i "1.2.0" to ta sama wersja).
+// Tagi spoza semver: nowa, gdy nazwa jest inna.
+export function isNewer(latest, deployed) {
+  if (!latest || !deployed) return false;
+  const a = parseTag(latest);
+  const b = parseTag(deployed);
+  if (a && b) return compare(a, b) > 0;
+  return latest.replace(/^v/, '') !== deployed.replace(/^v/, '');
+}

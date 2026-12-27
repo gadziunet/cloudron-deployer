@@ -5,7 +5,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { createApp } from '../src/app.js';
 import { testConfig, fakeOidc, oidcLogin } from './helpers.js';
-import { sortTags, latestTag } from '../src/tags.js';
+import { sortTags, latestTag, isNewer } from '../src/tags.js';
 import { checkRepoPath } from '../src/git.js';
 import { normalizeImage, normalizeHost, parseChallenge } from '../src/registry-client.js';
 
@@ -161,12 +161,34 @@ test('wybrany serwer jest zapamiętywany w bazie, a bez wyboru brany z ostatnieg
   db.prepare('DELETE FROM deployments').run();
 });
 
+test('isNewer: porównanie wersji wdrożonej i najnowszej', () => {
+  assert.equal(isNewer('v1.2.0', 'v1.1.9'), true);
+  assert.equal(isNewer('v1.2.0', '1.2.0'), false);
+  assert.equal(isNewer('v1.2.0', 'v1.3.0'), false);
+  assert.equal(isNewer('v1.2.0', 'v1.2.0-rc1'), true);
+  assert.equal(isNewer('nightly', 'v1.0.0'), true);
+  assert.equal(isNewer('v1.0.0', null), false);
+  assert.equal(isNewer(null, 'v1.0.0'), false);
+});
+
 test('najnowsza wersja repozytorium z datą tagu, bez daty gdy serwer jej nie poda', async () => {
   const r = await call('GET', `/api/repo/latest?account=${accountId}&repo=przyklad/aplikacja-a`);
   assert.equal(r.status, 200);
   const data = await r.json();
   assert.equal(data.tag, 'v0.10.0');
   assert.equal(data.date, '2026-12-20T09:30:00Z');
+  assert.equal(data.deployed, null);
+  assert.equal(data.is_new, false);   // bez wdrożeń w historii nie ma z czym porównać
+  const dep = (tag, status) => db.prepare("INSERT INTO deployments(account_id, repo, tag, environment, server_name, app_domain, status) VALUES (?, 'przyklad/aplikacja-a', ?, 'testowa', 's', 'app.example.com', ?)").run(accountId, tag, status);
+  const latestInfo = async () => (await call('GET', `/api/repo/latest?account=${accountId}&repo=przyklad/aplikacja-a`)).json();
+  dep('v0.9.0', 'success');
+  dep('v0.10.0', 'failed');
+  let l = await latestInfo();
+  assert.equal(l.deployed, 'v0.9.0');   // nieudane wdrożenie się nie liczy
+  assert.equal(l.is_new, true);
+  dep('0.10.0', 'success');
+  assert.equal((await latestInfo()).is_new, false);
+  db.prepare('DELETE FROM deployments').run();
   assert.equal((await call('GET', '/api/repo/latest?account=999&repo=przyklad/aplikacja-a')).status, 404);
   assert.equal((await call('GET', `/api/repo/latest?account=${accountId}&repo=../zle`)).status, 400);
 });

@@ -3,7 +3,7 @@ import { UserError, normalizeAddress, wrap } from './integrations.js';
 import { checkRepoPath } from './git.js';
 import { normalizeImage } from './registry-client.js';
 import { defaultImage } from './registry.js';
-import { sortTags, latestTag } from './tags.js';
+import { sortTags, latestTag, isNewer } from './tags.js';
 import { listDeployableTags } from './deployable.js';
 import { loadManifest, saveRepoServer, secondaryPorts, suggestDomain, TAG_RE } from './deploy.js';
 
@@ -118,7 +118,10 @@ export function reposRouter({ db, accounts, registries }) {
     if (tag) {
       try { date = await git.tagDate(repo, tag); } catch { date = null; }
     }
-    res.json({ tag, date });
+    // porównanie z ostatnim udanym wdrożeniem z historii (dowolny serwer)
+    const deployed = db.prepare(`SELECT tag FROM deployments WHERE account_id = ? AND repo = ? AND status = 'success'
+      ORDER BY id DESC LIMIT 1`).get(account.id, repo)?.tag ?? null;
+    res.json({ tag, date, deployed, is_new: isNewer(tag, deployed) });
   }));
 
   // Rejestr i obraz dla repozytorium (puste = domyślne)

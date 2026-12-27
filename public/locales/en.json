@@ -50,6 +50,8 @@
   "index.latest": "Latest: {tag} · {date}",
   "index.latest_no_date": "Latest: {tag}",
   "index.no_version": "No version yet",
+  "index.new_version": "New version",
+  "index.deployed": "Deployed: {tag}",
 
   "history.title": "Deploy history",
   "history.empty": "No deploys yet.",
