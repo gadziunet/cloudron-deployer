@@ -44,7 +44,7 @@ export function initHeader() {
     },
   });
   const version = el('span', { class: 'version', title: t('nav.version') });
-  header.replaceChildren(el('span', { class: 'brand-box' }, el('a', { class: 'brand', href: '/', textContent: 'Cloudron Deployer' }), version), toggle, nav);
+  header.replaceChildren(el('span', { class: 'brand-box' }, el('a', { class: 'brand', href: '/' }, el('img', { src: '/logo.svg', width: 30, height: 30, alt: '' }), 'Cloudron Deployer'), version), toggle, nav);
   // wersja aplikacji w rogu nagłówka
   api('/api/me').then((me) => { if (me.version) version.textContent = `v${me.version}`; }).catch(() => {});
 }
@@ -86,3 +86,4 @@ export async function followDeployment(id, onUpdate) {
     await new Promise((r) => setTimeout(r, 1500));
   }
 }
+

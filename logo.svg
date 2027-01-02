@@ -1,0 +1,13 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" role="img" aria-labelledby="title">
+  <title id="title">Cloudron Deployer</title>
+  <rect x="4" y="4" width="248" height="248" rx="54" fill="#122033" stroke="#30455F" stroke-width="4"/>
+  <g stroke-linejoin="round" stroke-width="5">
+    <path d="M47 88 109 52l62 36-62 36Z" fill="#91C6FF" stroke="#91C6FF"/>
+    <path d="M47 100l56 33v65l-56-33Z" fill="#3B82F6" stroke="#3B82F6"/>
+    <path d="M115 133l56-33v65l-56 33Z" fill="#2458A7" stroke="#2458A7"/>
+  </g>
+  <g fill="none" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M134 148h77m-27-27 27 27-27 27" stroke="#122033" stroke-width="28"/>
+    <path d="M134 148h77m-27-27 27 27-27 27" stroke="#F0F7FF" stroke-width="13"/>
+  </g>
+</svg>

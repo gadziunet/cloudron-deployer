@@ -1,3 +1,6 @@
+[Unreleased]
+* New Cloudron Deployer icon and branding in the header, login screen and browser tabs
+
 [2.1.1]
 * App version shown in the header
 * Clearer look: wider layout, status badges, calmer warnings, smaller buttons in settings
@@ -17,3 +20,4 @@
 * Repository page: the chosen server is saved in the app database (works on every device and browser), with the server of the last successful deployment as fallback
 * Repository page: "Last deployed" line with server, domain, tag and date
 * Fix: Cloudron backups of the database (sqlite3 added to the image)
+
